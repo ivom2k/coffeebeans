@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Ref } from 'vue';
 
-const props = defineProps<{ initialQuery?: string; submitOnClear?: boolean }>();
+const props = defineProps<{ initialQuery?: string }>();
 
 const localePath = useLocalePath();
 const query: Ref<string> = shallowRef(props.initialQuery ?? '');
@@ -18,16 +18,11 @@ const submit = async () => {
   await navigateTo(q ? { path: localePath('/otsing'), query: { q } } : localePath('/'));
 };
 
-// Clears the field and puts the cursor back for a new query. With submitOnClear (the search
-// page), clearing submits the empty search instead, which leads to the ranked list; navigateTo
-// pushes, so Back brings the cleared results back. No focus then: on a phone it would open the
-// keyboard just before the page changes.
-const clear = async () => {
+// Clears the field and puts the cursor back for a new query, on every page: a clear button
+// that left the page would close the phone's keyboard just when the user wants to type.
+// The back link above the search page leads to the ranked list, and so does an empty search.
+const clear = () => {
   query.value = '';
-  if (props.submitOnClear) {
-    await submit();
-    return;
-  }
   field.value?.inputRef?.focus();
 };
 </script>
@@ -41,6 +36,9 @@ const clear = async () => {
     method="get"
     @submit.prevent="submit"
   >
+    <!-- Autocorrect off: brand names aren't dictionary words, and the search already
+         forgives typos. The placeholder is the field's only visible label, so it gets
+         text-muted (6.3:1) rather than Nuxt UI's text-dimmed (2.6:1 on white). -->
     <UInput
       ref="field"
       v-model="query"
@@ -48,11 +46,14 @@ const clear = async () => {
       type="search"
       enterkeyhint="search"
       autocomplete="off"
+      autocorrect="off"
+      autocapitalize="none"
+      spellcheck="false"
       :placeholder="$t('search.placeholder')"
       :aria-label="$t('search.label')"
       size="xl"
       class="w-full"
-      :ui="{ base: ['h-13 rounded-md ps-3.5', query ? 'pe-24' : 'pe-13'], trailing: 'gap-0 pe-1' }"
+      :ui="{ base: ['h-13 rounded-md ps-3.5 placeholder:text-muted', query ? 'pe-24' : 'pe-13'], trailing: 'gap-0 pe-1' }"
     >
       <template #trailing>
         <!-- 44 px, like the canvas: big enough to hit with a thumb. -->

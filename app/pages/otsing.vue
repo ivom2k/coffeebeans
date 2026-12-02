@@ -1,8 +1,22 @@
 <script setup lang="ts">
 import type { BrandHit, SearchResponse } from '#shared/types/search';
 
+definePageMeta({
+  // An empty search means "show me everything", and that is the ranked list. The search
+  // field sends it there itself; this catches the browser's own submit of the form, before
+  // hydration or without JavaScript, and a hand-typed /otsing.
+  middleware: (to) => {
+    const q = typeof to.query.q === 'string' ? to.query.q.trim() : '';
+    if (!q) {
+      return navigateTo(useLocalePath()('/'));
+    }
+  },
+});
+
 const { t } = useI18n();
 const route = useRoute();
+const nuxtApp = useNuxtApp();
+const { polite } = useAnnouncer();
 const { countryName, formatPackageSize } = useFormatters();
 
 // Search results aren't landing pages, and every query would be its own thin page.
@@ -23,6 +37,36 @@ const { data, error } = await useAsyncData(
 const resultCount = computed(() =>
   data.value?.kind === 'text' ? data.value.brands.length + data.value.coffees.length : 0);
 
+// What a screen reader says once a search has answered: the page itself changes silently.
+// A failure needs nothing here, since its message is an alert.
+const outcome = computed(() => {
+  if (!searchable.value) {
+    return t('search.tooShort');
+  }
+  switch (data.value?.kind) {
+    case 'text':
+      return resultCount.value > 0
+        ? t('search.resultCount', { count: resultCount.value, query: q.value }, resultCount.value)
+        : t('search.noResultsTitle', { query: q.value });
+    case 'gtin':
+      return data.value.coffee ? t('search.foundByBarcode') : t('search.barcodeNotFoundTitle');
+    case 'invalidGtin':
+      return t('search.barcodeInvalidTitle', { query: q.value });
+    default:
+      return '';
+  }
+});
+
+// Announced when new results arrive, not when the query changes, which would pair the new
+// query with the old count. Also on arriving here from another page, but not on a full page
+// load, when the screen reader reads the page anyway; never on the server, where the message
+// would end up in the cached HTML.
+watch(data, () => {
+  if (outcome.value) {
+    polite(outcome.value);
+  }
+}, { immediate: import.meta.client && !nuxtApp.isHydrating });
+
 const brandMeta = (brand: BrandHit) => [
   brand.countryCode === null ? null : countryName(brand.countryCode),
   t('search.coffeeCount', brand.coffeeCount),
@@ -35,10 +79,7 @@ const brandMeta = (brand: BrandHit) => [
     <h1 class="sr-only">
       {{ $t('search.title') }}
     </h1>
-    <SearchField
-      :initial-query="q"
-      submit-on-clear
-    />
+    <SearchField :initial-query="q" />
 
     <p
       v-if="error"
@@ -46,12 +87,6 @@ const brandMeta = (brand: BrandHit) => [
       class="text-error"
     >
       {{ $t('search.failed') }}
-    </p>
-    <p
-      v-else-if="!q"
-      class="text-muted"
-    >
-      {{ $t('search.prompt') }}
     </p>
     <p
       v-else-if="!searchable"

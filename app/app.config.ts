@@ -7,6 +7,11 @@ export default defineAppConfig({
       warning: 'ochre',
       error: 'brick',
     },
+    // Nuxt UI outlines a field with ring, a box-shadow, which Windows High Contrast (forced
+    // colours) drops, leaving no edge at all; there a real border takes its place.
+    input: {
+      slots: { base: 'forced-colors:border' },
+    },
     badge: {
       // Soft badges on the canvas sit on a light tint of their colour rather than on
       // Nuxt UI's 10 % mix, which turns muddy for the dark text shades.

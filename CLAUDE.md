@@ -116,5 +116,6 @@ Solo project: commits go straight to `main`, with no feature branches or pull re
 - Colours, the font and radii are theme tokens in `app/assets/css/main.css` and `app/app.config.ts`. Components use Nuxt UI's semantic classes (`text-muted`, `bg-default`, `border-default`, `text-primary`), never hex values. Light mode only for the MVP (`ui.colorMode: false`).
 - Validate every request body, query and route parameter at the API boundary with a schema. `suggestion.details` is a discriminated union on `suggestion_type`.
 - Accessible widgets (dropdowns, dialogs, the segment control) come from Nuxt UI. Where it has no matching component (it has no toggle group, which the sliders need), use the Reka UI primitive it is built on. Never hand-roll them.
+- Before building or changing a form, filter, search input or other control, look it up in Modern Web Guidance (`/modern-web-guidance`); `forms`, `accessibility` and `natural-interactions` are its base guides. Its examples are plain HTML: carry over the attributes and behaviour, while the widget itself still comes from Nuxt UI or Reka as above.
 - Use Nuxt UI v4 component names: `UFormField`, `UDropdownMenu` and `USwitch`, not the v2 names `UFormGroup`, `UDropdown` and `UToggle`.
 - Existing comments may be edited

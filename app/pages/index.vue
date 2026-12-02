@@ -18,19 +18,50 @@ const roastLevelsIn = (value: unknown): number[] => typeof value === 'string'
   ? value.split(',').map(Number).filter(level => Number.isInteger(level) && level >= 1 && level <= 5)
   : [];
 
-// The URL holds the filters, so a filtered list can be shared and survives a reload. The
-// controls read it directly rather than the fetched data, so each click shows at once.
+// The URL holds the filters, so a filtered list can be shared and survives a reload.
+const filtersInUrl = computed<RankingFilters>(() => ({
+  roastLevels: roastLevelsIn(route.query.roast),
+  fewIssuesOnly: route.query.issues === 'few',
+}));
+
+// Until the URL has caught up with a tap, the controls show the newest request instead, so
+// the tap shows at once and a second quick tap builds on it. Built on the old URL, the second
+// tap's navigation would cancel the first one's and lose that tap.
+const requested = shallowRef<RankingFilters | null>(null);
+
+// router.replace, not navigateTo: while an earlier tap's navigation is still running route
+// middleware, navigateTo takes itself for a middleware's return value and doesn't navigate.
+const router = useRouter();
+
 const filters = computed<RankingFilters>({
-  get: () => ({ roastLevels: roastLevelsIn(route.query.roast), fewIssuesOnly: route.query.issues === 'few' }),
-  set: async ({ roastLevels, fewIssuesOnly }) => {
-    await navigateTo({
-      query: {
-        roast: roastLevels.length > 0 ? roastLevels.join(',') : undefined,
-        issues: fewIssuesOnly ? 'few' : undefined,
-      },
-    }, { replace: true });
+  get: () => requested.value ?? filtersInUrl.value,
+  set: async (next) => {
+    requested.value = next;
+    try {
+      await router.replace({
+        query: {
+          roast: next.roastLevels.length > 0 ? next.roastLevels.join(',') : undefined,
+          issues: next.fewIssuesOnly ? 'few' : undefined,
+        },
+      });
+    } finally {
+      // A newer tap's request stays until its own navigation ends.
+      if (requested.value === next) {
+        requested.value = null;
+      }
+    }
   },
 });
+
+const filtered = computed(() => filters.value.roastLevels.length > 0 || filters.value.fewIssuesOnly);
+const rankingHeading = useTemplateRef('rankingHeading');
+
+// The button goes away with the empty list, so focus moves to the list's heading instead
+// of falling back to the top of the page.
+const clearFilters = () => {
+  filters.value = { roastLevels: [], fewIssuesOnly: false };
+  rankingHeading.value?.focus();
+};
 </script>
 
 <template>
@@ -46,18 +77,24 @@ const filters = computed<RankingFilters>({
 
     <SearchField class="max-w-2xl" />
 
-    <CoffeeRankingFilters v-model="filters" />
-
     <section
       aria-labelledby="ranking-heading"
       class="flex flex-col gap-2"
     >
       <h2
         id="ranking-heading"
-        class="mt-1 text-xl font-bold text-highlighted"
+        ref="rankingHeading"
+        tabindex="-1"
+        class="mt-1 text-xl font-bold text-highlighted outline-none"
       >
         {{ $t('ranking.title') }}
       </h2>
+      <!-- Under the heading, not under the search field: they filter this list, and the
+           search doesn't take them. -->
+      <CoffeeRankingFilters
+        v-model="filters"
+        class="mb-2"
+      />
       <ol
         v-if="data && data.ranked.length > 0"
         class="flex flex-col gap-2"
@@ -72,12 +109,22 @@ const filters = computed<RankingFilters>({
           />
         </li>
       </ol>
-      <p
+      <div
         v-else
-        class="text-muted"
+        class="flex flex-col items-start gap-3"
       >
-        {{ filters.roastLevels.length > 0 || filters.fewIssuesOnly ? $t('ranking.emptyFiltered') : $t('ranking.empty') }}
-      </p>
+        <p class="text-muted">
+          {{ filtered ? $t('ranking.emptyFiltered') : $t('ranking.empty') }}
+        </p>
+        <UButton
+          v-if="filtered"
+          color="neutral"
+          variant="outline"
+          size="xl"
+          :label="$t('ranking.clearFilters')"
+          @click="clearFilters"
+        />
+      </div>
     </section>
 
     <section

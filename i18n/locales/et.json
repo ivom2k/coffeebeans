@@ -129,7 +129,6 @@
     "placeholder": "Otsi nime või ribakoodi",
     "submit": "Otsi",
     "clear": "Tühjenda otsing",
-    "prompt": "Otsi kohvi nime, brändi või ribakoodi järgi.",
     "tooShort": "Sisesta vähemalt kaks tähemärki.",
     "failed": "Otsing ebaõnnestus. Proovi uuesti.",
     "resultCount": "{count} tulemus päringule „{query}“ | {count} tulemust päringule „{query}“",
@@ -152,12 +151,10 @@
     "empty": "Pingereas pole veel ühtegi hinnatud kohvi.",
     "emptyFiltered": "Nende valikutega hinnatud kohve pole.",
     "roastFilter": "Röstiaste",
-    "roastFilterSelected": "Röstiaste: {levels}",
     "roastLight": "{level} – hele",
     "roastDark": "{level} – tume",
-    "issuesFilter": "Masinaprobleemid",
-    "issuesAll": "Kõik kohvid",
-    "issuesFew": "Vähe masinaprobleeme"
+    "issuesFew": "Vähe masinaprobleeme",
+    "clearFilters": "Tühjenda valikud"
   },
   "coffee": {
     "ratingCount": "{count} hinnang | {count} hinnangut",
