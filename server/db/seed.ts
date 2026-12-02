@@ -70,13 +70,15 @@ const coffees: readonly CoffeeSeed[] = [
     origins: [],
   },
   {
-    brand: 'vallozzi', name: 'Oro Classico', slug: 'vallozzi-oro-classico', roastLevel: 3, status: 'PUBLISHED',
+    // Unrated and alone at roast level 2, so the ranking's "2" filter shows its empty state
+    // and the button that clears the filters, with this coffee listed under "Veel hindamata".
+    brand: 'vallozzi', name: 'Oro Classico', slug: 'vallozzi-oro-classico', roastLevel: 2, status: 'PUBLISHED',
     packages: [{ sizeG: 1000, gtin: '02001234500050' }, { sizeG: 250, gtin: '02001234500067' }],
     species: [{ code: 'ARABICA', percentage: 100 }],
     origins: ['BR'],
   },
   {
-    brand: 'pohjarost', name: 'Hommik', slug: 'pohjarost-hommik', roastLevel: 2, status: 'PUBLISHED',
+    brand: 'pohjarost', name: 'Hommik', slug: 'pohjarost-hommik', roastLevel: 1, status: 'PUBLISHED',
     packages: [{ sizeG: 500, gtin: '02001234500074' }, { sizeG: 250, gtin: '02001234500081' }],
     species: [{ code: 'ARABICA', percentage: 100 }],
     origins: ['ET', 'CO'],

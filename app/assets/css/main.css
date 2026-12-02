@@ -103,10 +103,12 @@
 /* Icons are masks painted with background-color: currentColor, and Windows High Contrast
    (forced colours) replaces background colours, so every icon vanished, the search
    field's buttons included. There an icon takes the colour the system chose for the text
-   around it. Outside any layer, so it beats an icon's own text-* class. */
+   around it. Outside any layer, so it beats an icon's own text-* class. `none` rather than
+   preserve-parent-color, which Firefox doesn't support and would drop, losing the icons
+   there; `color: inherit` already takes the parent's forced colour. */
 @media (forced-colors: active) {
   .iconify {
-    forced-color-adjust: preserve-parent-color;
+    forced-color-adjust: none;
     color: inherit;
   }
 }

@@ -16,7 +16,7 @@ definePageMeta({
 const { t } = useI18n();
 const route = useRoute();
 const nuxtApp = useNuxtApp();
-const { polite } = useAnnouncer();
+const { announce } = useOutcomeAnnouncer();
 const { countryName, formatPackageSize } = useFormatters();
 
 // Search results aren't landing pages, and every query would be its own thin page.
@@ -57,15 +57,30 @@ const outcome = computed(() => {
   }
 });
 
-// Announced when new results arrive, not when the query changes, which would pair the new
-// query with the old count. Also on arriving here from another page, but not on a full page
-// load, when the screen reader reads the page anyway; never on the server, where the message
-// would end up in the cached HTML.
-watch(data, () => {
+const announceOutcome = () => {
   if (outcome.value) {
-    polite(outcome.value);
+    void announce(outcome.value);
   }
-}, { immediate: import.meta.client && !nuxtApp.isHydrating });
+};
+
+// Announced when new results arrive, not when the query changes, which would pair the new
+// query with the old count. Never on the server, where the message would end up in the
+// cached HTML.
+watch(data, announceOutcome);
+
+// Arriving from another page in the browser, the route announcer reads out the new title as
+// the page renders. Said at the same moment, the outcome would land on top of it and a screen
+// reader may drop one of them, so it follows a moment later. Not on a full page load, when
+// the screen reader reads the page anyway.
+const arrivedInBrowser = import.meta.client && !nuxtApp.isHydrating;
+const outcomeAfterTitleMs = 500;
+let arrivalAnnouncement: ReturnType<typeof setTimeout> | undefined;
+onMounted(() => {
+  if (arrivedInBrowser) {
+    arrivalAnnouncement = setTimeout(announceOutcome, outcomeAfterTitleMs);
+  }
+});
+onBeforeUnmount(() => clearTimeout(arrivalAnnouncement));
 
 const brandMeta = (brand: BrandHit) => [
   brand.countryCode === null ? null : countryName(brand.countryCode),
@@ -79,7 +94,10 @@ const brandMeta = (brand: BrandHit) => [
     <h1 class="sr-only">
       {{ $t('search.title') }}
     </h1>
-    <SearchField :initial-query="q" />
+    <SearchField
+      :initial-query="q"
+      @resubmit="announceOutcome"
+    />
 
     <p
       v-if="error"

@@ -56,6 +56,22 @@ const filters = computed<RankingFilters>({
 const filtered = computed(() => filters.value.roastLevels.length > 0 || filters.value.fewIssuesOnly);
 const rankingHeading = useTemplateRef('rankingHeading');
 
+// A chip only says "pressed"; the list it changes is out of sight for a screen reader, so the
+// new counts are announced once the list has arrived. Not on loading the page, which doesn't
+// change the data after this point.
+const { announce } = useOutcomeAnnouncer();
+const listOutcome = computed(() => {
+  const ranked = data.value?.ranked.length ?? 0;
+  const unrated = data.value?.unrated.length ?? 0;
+  const rankedPart = ranked > 0
+    ? t('ranking.rankedCount', ranked)
+    : t(filtered.value ? 'ranking.emptyFiltered' : 'ranking.empty');
+  return unrated > 0 ? `${rankedPart} ${t('ranking.unratedCount', { count: unrated })}` : rankedPart;
+});
+watch(data, () => {
+  void announce(listOutcome.value);
+});
+
 // The button goes away with the empty list, so focus moves to the list's heading instead
 // of falling back to the top of the page.
 const clearFilters = () => {
@@ -116,11 +132,13 @@ const clearFilters = () => {
         <p class="text-muted">
           {{ filtered ? $t('ranking.emptyFiltered') : $t('ranking.empty') }}
         </p>
+        <!-- min-h-11: Nuxt UI's xl button is 40 px; 44 like every other thumb target. -->
         <UButton
           v-if="filtered"
           color="neutral"
           variant="outline"
           size="xl"
+          class="min-h-11"
           :label="$t('ranking.clearFilters')"
           @click="clearFilters"
         />

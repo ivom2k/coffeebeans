@@ -39,11 +39,12 @@ const width = computed(() => `${(props.group.withIssues / props.group.answered) 
       />
     </span>
   </div>
-  <!-- "1 of 1 = 100 %" says nothing, so small groups show only their count (decisions log §2). -->
   <div
     v-else
     class="flex flex-wrap gap-x-4 text-muted"
   >
+    <!-- "1 of 1 = 100 %" says nothing, so small groups show only their count (decisions log §2).
+         Kept inside the div: between v-if branches it would cost a caller's class (CoffeeImage.vue). -->
     <span class="font-semibold">{{ label }}</span>
     <span class="ml-auto whitespace-nowrap">{{ $t('coffee.tooFewAnswers', { count: group.answered }) }}</span>
   </div>

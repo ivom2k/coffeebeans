@@ -12,6 +12,12 @@ export default defineAppConfig({
     input: {
       slots: { base: 'forced-colors:border' },
     },
+    // Nuxt UI rings a focused button in its colour at 25 % opacity, under 2:1 on white, where
+    // a focus ring needs 3:1. Solid primary instead, set off from the button so it still shows
+    // around a solid primary one.
+    button: {
+      slots: { base: 'focus-visible:outline-primary focus-visible:outline-offset-2' },
+    },
     badge: {
       // Soft badges on the canvas sit on a light tint of their colour rather than on
       // Nuxt UI's 10 % mix, which turns muddy for the dark text shades.
