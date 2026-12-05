@@ -260,9 +260,11 @@ What runs by itself: Ubuntu installs its security updates daily (`unattended-upg
    ```bash
    docker compose pull db caddy
    docker compose up -d
+   docker compose ps
    ```
 
-   - `pull` fetches the newest image for the tags `postgres:18` and `caddy:2`, so patch releases within the major version, without touching what runs. `up -d` then recreates only the containers whose image changed. The volumes stay, and with them the database and the certificates.
+   - `pull` fetches the newest image for the tags `postgres:18` and `caddy:2`, so patch releases within the major version, without touching what runs. `up -d` is meant to recreate the containers whose image changed, but it can miss one: on 2026-12-05 it left Caddy on its old image. The volumes stay either way, and with them the database and the certificates.
+   - In `ps`, the IMAGE column should read `postgres:18` and `caddy:2`. A bare image ID instead (such as `4e2425f60095`) means that container still runs an old image, which the tag no longer names. `docker compose up -d --force-recreate caddy` (or `db`) replaces it, with a few seconds without that service; `docker compose logs --tail 50 caddy` then shows whether it started.
    - The replaced images remain in `docker images` as `<none>` until a deploy's cleanup a week later.
    - Postgres ships minor releases every quarter, on the second Thursday of February, May, August and November. After one, or after a security release of either, this step is worth running between the monthly rounds too.
    - Never change the tag to a new major version here. Postgres 19 can't read 18's data folder, so the container would refuse to start. A major upgrade is a dump and restore, planned on its own.
