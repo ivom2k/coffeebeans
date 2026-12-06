@@ -3,9 +3,9 @@ import type { Ref } from 'vue';
 import type { BrandOption, CoffeeConflict, CoffeeEditorInput, CoffeeStatus } from '#shared/types/catalogue';
 
 // The coffee editor from the UI canvas (Admin-kohv). Its state starts from `initial`, which the
-// page loads once (Phase 7 will fill it from a suggestion). It checks what it can as the admin
-// types, with the same rules the server applies, and emits the whole coffee; the page saves it
-// and passes back any conflict the database reported.
+// page loads once: an existing coffee, an empty one, or one pre-filled from a suggestion. It
+// checks what it can as the admin types, with the same rules the server applies, and emits the
+// whole coffee; the page saves it and passes back any conflict the database reported.
 const props = defineProps<{
   initial: CoffeeDraft;
   // The status stored now, which decides whether Mustand is still offered; null for a new coffee.

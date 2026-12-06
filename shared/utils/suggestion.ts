@@ -1,3 +1,5 @@
+import { suggestionReviewReasons, type SuggestionReviewReason, type SuggestionType } from '../types/suggestion';
+
 // How much one account, and the whole site, may have waiting for review (decisions log §6).
 // Google accounts cost nothing, so the site-wide caps are what bound the disk: 500 photos are
 // about 200 MB. Counted from the table, so they hold across a deploy, unlike the rate limiter.
@@ -18,3 +20,17 @@ export const maxSuggestionPhotoBytes = 6 * 1024 * 1024;
 
 // The longest side the form downsizes a photo to before sending it.
 export const suggestionPhotoUploadBound = 2000;
+
+// The reasons the admin can give for not adding a suggestion. A machine is never "not whole
+// beans" or "not sold in Estonia" (decisions log §6). One rule for the queue's choices and the
+// server's check.
+const machineReviewReasons: readonly SuggestionReviewReason[] = ['NOT_ENOUGH_INFO', 'OTHER'];
+
+export const reviewReasonsFor = (type: SuggestionType): readonly SuggestionReviewReason[] =>
+  type === 'COFFEE_BEAN' ? suggestionReviewReasons : machineReviewReasons;
+
+// "Muu põhjus" on its own tells the author nothing, so it comes with a note.
+export const reviewNoteRequired = (reason: SuggestionReviewReason): boolean => reason === 'OTHER';
+
+// review_note's length in the table.
+export const maxReviewNoteLength = 500;

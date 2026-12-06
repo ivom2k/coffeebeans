@@ -11,3 +11,20 @@ export type MachineModelRef = { modelId: number; manufacturerName: string; model
 export type MyMachine = MachineModelRef & { id: number; nickname: string | null };
 
 export type MyMachineInput = { machineModelId: number; nickname: string | null };
+
+// The admin's manufacturer picker in the machine approve form.
+export type ManufacturerOption = { id: number; name: string; slug: string };
+
+// A model added to the catalogue from a suggestion: under a manufacturer picked from the list or
+// created with it in the same save.
+export type MachineCatalogueInput = {
+  manufacturer: { id: number } | { name: string; slug: string };
+  name: string;
+  slug: string;
+  kind: MachineKind;
+};
+
+// Why that save was refused with 409; the form shows it on the field it concerns.
+export type MachineCatalogueConflict = {
+  reason: 'manufacturerNameTaken' | 'manufacturerSlugTaken' | 'modelNameTaken' | 'modelSlugTaken';
+};

@@ -73,6 +73,12 @@ const feedbackCanary = `feedback-canary-${randomUUID()}`;
 // A suggestion's text and the admin's note on another, which only their author may see.
 const suggestionCanary = `suggestion-canary-${randomUUID()}`;
 const reviewNoteCanary = `review-note-canary-${randomUUID()}`;
+// The file name a waiting suggestion's photo has, which only the admin's photo route may use: no
+// list, the admin queue included, names it.
+const photoCanaryName = randomUUID().replaceAll('-', '');
+// Coffees and a model the queue's tests add, removed in afterAll.
+const markupSlug = 'kanaari-markup';
+const approvedMakerSlug = 'kanaari-masinad';
 
 // Every page and public GET endpoint, with the file that serves it; a test below fails when
 // one is missing. The cache key is the whole URL, so the endpoints appear as the pages and
@@ -102,6 +108,7 @@ const publicRoutes = [
   { source: 'app/pages/admin/kohvid/[id].vue', path: '/admin/kohvid/1' },
   { source: 'app/pages/admin/kohv/[slug].vue', path: `/admin/kohv/${coffeeSlug}` },
   { source: 'app/pages/admin/tagasiside.vue', path: '/admin/tagasiside' },
+  { source: 'app/pages/admin/ettepanekud.vue', path: '/admin/ettepanekud' },
 ];
 
 // Every admin endpoint, with the file that serves it; a test below fails when one is missing.
@@ -118,6 +125,14 @@ const adminRoutes = [
   { source: 'server/api/admin/feedback/index.get.ts', method: 'GET', path: '/api/admin/feedback' },
   { source: 'server/api/admin/feedback/[id].patch.ts', method: 'PATCH', path: '/api/admin/feedback/1' },
   { source: 'server/api/admin/inbox-counts.get.ts', method: 'GET', path: '/api/admin/inbox-counts' },
+  { source: 'server/api/admin/manufacturers.get.ts', method: 'GET', path: '/api/admin/manufacturers' },
+  { source: 'server/api/admin/suggestions/index.get.ts', method: 'GET', path: '/api/admin/suggestions' },
+  { source: 'server/api/admin/suggestions/[id].get.ts', method: 'GET', path: '/api/admin/suggestions/1' },
+  { source: 'server/api/admin/suggestions/[id]/photo.get.ts', method: 'GET', path: '/api/admin/suggestions/1/photo' },
+  { source: 'server/api/admin/suggestions/[id]/approve-coffee.post.ts', method: 'POST', path: '/api/admin/suggestions/1/approve-coffee' },
+  { source: 'server/api/admin/suggestions/[id]/approve-machine.post.ts', method: 'POST', path: '/api/admin/suggestions/1/approve-machine' },
+  { source: 'server/api/admin/suggestions/[id]/duplicate.post.ts', method: 'POST', path: '/api/admin/suggestions/1/duplicate' },
+  { source: 'server/api/admin/suggestions/[id]/reject.post.ts', method: 'POST', path: '/api/admin/suggestions/1/reject' },
 ];
 
 // Every endpoint for the signed-in user's own rows, with the file that serves it; a test below
@@ -267,7 +282,7 @@ describe('routes', async () => {
   let fixture: {
     brandId: number; coffeeId: number; userId: number; adminId: number; fullUserId: number; modelId: number; manufacturerId: number;
     authorCookie: string; adminCookie: string; fullUserCookie: string;
-    otherUserCookie: string; queueUserCookie: string; rejectedSuggestionId: number;
+    otherUserCookie: string; queueUserCookie: string; rejectedSuggestionId: number; waitingSuggestionId: number;
   };
 
   // Accounts a test makes for itself, so each sends from an account of its own: every suggestion,
@@ -306,12 +321,16 @@ describe('routes', async () => {
     const fullUser = await createUser(committedDb);
     await committedDb.insert(userMachine)
       .values(Array.from({ length: maxMachinesPerAccount }, () => ({ userId: fullUser.id, machineModelId: model.id })));
-    // The author's suggestions: one waiting, one rejected with a note, and one approved into the
-    // draft, which its author must see as still waiting. Reviewed a minute ago, as an earlier
-    // request would have: marking as seen stamps a later time (suggestion_seen_chk).
+    // The author's suggestions: one waiting, with a photo whose file was never written, one
+    // rejected with a note, and one approved into the draft, which its author must see as still
+    // waiting. Reviewed a minute ago, as an earlier request would have: marking as seen stamps a
+    // later time (suggestion_seen_chk).
     const reviewedAt = new Date(Date.now() - 60_000);
-    const [, rejectedRow] = await committedDb.insert(suggestion).values([
-      { suggestionType: 'COFFEE_BEAN', userId: author.id, details: { name: suggestionCanary, url: null } },
+    const [waitingRow, rejectedRow] = await committedDb.insert(suggestion).values([
+      {
+        suggestionType: 'COFFEE_BEAN', userId: author.id, details: { name: suggestionCanary, url: null },
+        imagePath: `suggestion/${photoCanaryName}.webp`,
+      },
       {
         suggestionType: 'COFFEE_BEAN', userId: author.id, details: { name: 'Kapslid', url: null },
         status: 'REJECTED', reviewReason: 'NOT_WHOLE_BEANS', reviewNote: reviewNoteCanary, reviewedAt,
@@ -342,6 +361,7 @@ describe('routes', async () => {
       otherUserCookie: await signedInCookie(otherUser.id),
       queueUserCookie: await signedInCookie(queueUser.id),
       rejectedSuggestionId: required(rejectedRow).id,
+      waitingSuggestionId: required(waitingRow).id,
     };
   });
 
@@ -353,14 +373,19 @@ describe('routes', async () => {
     // tests below. Suggestions first: one points at the draft, without a cascade.
     await committedDb.delete(feedback);
     await committedDb.delete(suggestion);
+    // Every coffee under the fixture's brand: its own, the draft and the ones the queue approved.
+    const brandCoffees = committedDb.select({ id: coffeeBean.id }).from(coffeeBean).where(eq(coffeeBean.brandId, fixture.brandId));
+    await committedDb.delete(rating).where(inArray(rating.coffeeBeanId, brandCoffees));
     await committedDb.delete(appUser).where(inArray(appUser.id, extraUserIds));
-    await committedDb.delete(rating).where(eq(rating.coffeeBeanId, fixture.coffeeId));
     await committedDb.delete(appUser).where(eq(appUser.id, fixture.userId));
     await committedDb.delete(appUser).where(eq(appUser.id, fixture.adminId));
     await committedDb.delete(appUser).where(eq(appUser.id, fixture.fullUserId));
-    await committedDb.delete(coffeeBean).where(eq(coffeeBean.id, fixture.coffeeId));
-    await committedDb.delete(coffeeBean).where(eq(coffeeBean.slug, draftSlug));
+    await committedDb.delete(coffeeBean).where(eq(coffeeBean.brandId, fixture.brandId));
     await committedDb.delete(coffeeBean).where(eq(coffeeBean.slug, adminCoffeeSlug));
+    const approvedMaker = committedDb.select({ id: machineManufacturer.id }).from(machineManufacturer)
+      .where(eq(machineManufacturer.slug, approvedMakerSlug));
+    await committedDb.delete(machineModel).where(inArray(machineModel.manufacturerId, approvedMaker));
+    await committedDb.delete(machineManufacturer).where(eq(machineManufacturer.slug, approvedMakerSlug));
     await committedDb.delete(brand).where(eq(brand.id, fixture.brandId));
     await committedDb.delete(brand).where(eq(brand.slug, adminBrandSlug));
     await committedDb.delete(machineModel).where(eq(machineModel.id, fixture.modelId));
@@ -439,6 +464,8 @@ describe('routes', async () => {
       expect(ownMachines.body).toContain(nicknameCanary);
       expect(ownSuggestions.body).toContain(suggestionCanary);
       expect(ownSuggestions.body).toContain(reviewNoteCanary);
+      // Nothing serves the photo back to its author, so their list doesn't name it either.
+      expect(ownSuggestions.body).not.toContain(photoCanaryName);
     });
 
     // A browser that revalidated a page or payload must not then reuse it without asking: after a
@@ -474,6 +501,7 @@ describe('routes', async () => {
         expect(response?.body).not.toContain(feedbackCanary);
         expect(response?.body).not.toContain(suggestionCanary);
         expect(response?.body).not.toContain(reviewNoteCanary);
+        expect(response?.body).not.toContain(photoCanaryName);
       }
     });
 
@@ -941,6 +969,230 @@ describe('routes', async () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+  });
+
+  // The admin queue (decisions log §6): where a user's text, link and photo meet the admin's
+  // session, and where their text can become a public coffee.
+  describe('suggestion queue', () => {
+    const queueList = async (cookie: string) => (await send('GET', '/api/me/suggestions', cookie)).json() as Promise<MySuggestion[]>;
+    const outcomeOf = async (cookie: string, id: number) => (await queueList(cookie)).find(item => item.id === id);
+    const storedPhotoPath = async (id: number) => (await committedDb
+      .select({ imagePath: suggestion.imagePath }).from(suggestion).where(eq(suggestion.id, id)))[0]?.imagePath ?? null;
+    const photoRoute = (id: number | string, query = '') => `/api/admin/suggestions/${id}/photo${query}`;
+    const storedFileName = async (id: number) => (await storedPhotoPath(id) ?? '').replace('suggestion/', '');
+
+    // After any outcome: the row names no photo, the route has none to send, and the file is gone.
+    const expectPhotoGone = async (id: number, fileName: string) => {
+      expect(fileName).toMatch(/^[0-9a-f]{32}\.webp$/);
+      expect(await storedPhotoPath(id)).toBeNull();
+      expect((await send('GET', photoRoute(id), fixture.adminCookie)).status).toBe(404);
+      expect(await filesIn(privateMediaDir)).not.toContain(fileName);
+    };
+
+    // A user's suggestion as the form sends it, from an account of its own.
+    const suggestionFrom = async (details: unknown, photo?: Buffer) => {
+      const suggester = await newSuggester();
+      const response = await postSuggestion(suggester.cookie, suggestionForm(details, photo));
+      expect(response.status).toBe(201);
+      const { id } = await response.json() as { id: number };
+      return { ...suggester, suggestionId: id };
+    };
+
+    // The pre-filled coffee form's body: the ordinary coffee input.
+    const coffeeForm = (slug: string, name: string, description: string | null = null) => ({
+      brandId: fixture.brandId,
+      name,
+      slug,
+      status: 'PUBLISHED',
+      roastLevel: null,
+      packages: [],
+      species: [],
+      origins: [],
+      descriptions: { et: description },
+    });
+
+    it('Should_ListWhatWaitsWithoutAnyPhotoPath_When_TheAdminOpensTheQueue', async () => {
+      // Act
+      const response = await send('GET', '/api/admin/suggestions', fixture.adminCookie);
+      const body = await response.text();
+
+      // Assert: the fixture's waiting suggestion is there, with only whether it has a photo.
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(body).toContain(suggestionCanary);
+      expect(body).not.toContain(photoCanaryName);
+      expect(JSON.parse(body)).toContainEqual(expect.objectContaining({ id: fixture.waitingSuggestionId, hasPhoto: true }));
+    });
+
+    it('Should_SendThePhotoOnlyAsAnImage_When_TheAdminOpensIt', async () => {
+      // Arrange
+      const { suggestionId } = await suggestionFrom(coffeeDetails('Fotoga'), await plainPhoto(30, 20));
+      const stored = await readFile(join(privateMediaDir, await storedPhotoPath(suggestionId) ?? ''));
+
+      // Act
+      const response = await send('GET', photoRoute(suggestionId), fixture.adminCookie);
+
+      // Assert: the bytes the server stored, under headers that let them be nothing but an image.
+      expect(response.status).toBe(200);
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(stored);
+      expect(Object.fromEntries(['content-type', 'x-content-type-options', 'content-security-policy',
+        'cross-origin-resource-policy', 'content-disposition', 'cache-control'].map(name => [name, response.headers.get(name)])))
+        .toEqual({
+          'content-type': 'image/webp',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': 'default-src \'none\'; sandbox',
+          'cross-origin-resource-policy': 'same-origin',
+          'content-disposition': 'inline',
+          'cache-control': 'private, no-store',
+        });
+    });
+
+    it('Should_SendTheRowsOwnPhoto_When_TheRequestNamesAnother', async () => {
+      // Arrange: two waiting photos of different sizes.
+      const first = await suggestionFrom(coffeeDetails('Esimene'), await plainPhoto(30, 20));
+      const second = await suggestionFrom(coffeeDetails('Teine'), await plainPhoto(20, 30));
+      const secondPath = await storedPhotoPath(second.suggestionId) ?? '';
+      const query = `?path=${encodeURIComponent(secondPath)}&imagePath=${encodeURIComponent(secondPath)}&id=${second.suggestionId}`;
+
+      // Act: nothing in the request but the route's id may choose the file.
+      const response = await send('GET', photoRoute(first.suggestionId, query), fixture.adminCookie);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).width).toBe(30);
+    });
+
+    it.each([
+      ['an id that climbs out of the folder', photoRoute('1%2F..%2F..'), 400],
+      ['a suggestion whose file is gone', 'waiting', 404],
+      ['a suggestion that doesn\'t exist', photoRoute(2_000_000_000), 404],
+      ['the private folder through the public media path', `/media/suggestion/${photoCanaryName}.webp`, 404],
+    ])('Should_SendNoPhoto_When_TheRequestIsFor %s', async (_case, path, status) => {
+      // Act
+      const response = await send('GET', path === 'waiting' ? photoRoute(fixture.waitingSuggestionId) : path, fixture.adminCookie);
+
+      // Assert
+      expect(response.status).toBe(status);
+      expect(response.headers.get('content-type')).not.toBe('image/webp');
+    });
+
+    it('Should_PublishTheCoffeeAndDeleteThePhoto_When_TheAdminApprovesASuggestion', async () => {
+      // Arrange
+      const { cookie, suggestionId } = await suggestionFrom(coffeeDetails('Kanaari Jõuluöö'), await plainPhoto(30, 20));
+      const fileName = await storedFileName(suggestionId);
+      expect(await filesIn(privateMediaDir)).toContain(fileName);
+      const page = await send('GET', `/api/admin/suggestions/${suggestionId}`, fixture.adminCookie);
+      expect(await page.json()).toMatchObject({ id: suggestionId, type: 'COFFEE_BEAN', hasPhoto: true });
+
+      // Act
+      const approved = await send('POST', `/api/admin/suggestions/${suggestionId}/approve-coffee`, fixture.adminCookie,
+        coffeeForm('kanaari-jouluoo', 'Jõuluöö'));
+      const again = await send('POST', `/api/admin/suggestions/${suggestionId}/approve-coffee`, fixture.adminCookie,
+        coffeeForm('kanaari-jouluoo-2', 'Jõuluöö 2'));
+
+      // Assert: the second save of the same form is refused, and creates nothing.
+      expect(approved.status).toBe(201);
+      expect(again.status).toBe(409);
+      expect((await again.json() as { data: unknown }).data).toEqual({ reason: 'alreadyReviewed' });
+      expect(await committedDb.$count(coffeeBean, eq(coffeeBean.slug, 'kanaari-jouluoo-2'))).toBe(0);
+      await expectPhotoGone(suggestionId, fileName);
+      // The author sees it added, with a link, as a new outcome; the coffee is on its public page.
+      expect(await outcomeOf(cookie, suggestionId)).toMatchObject({
+        unread: true,
+        outcome: { kind: 'added', coffee: { slug: 'kanaari-jouluoo', name: 'Jõuluöö', brandName: 'Kanaari' } },
+      });
+      expect((await fetch('/api/coffees/kanaari-jouluoo?locale=et')).status).toBe(200);
+    });
+
+    it('Should_ShowTheAuthorTheReasonAndNoteAndDeleteThePhoto_When_TheAdminRejects', async () => {
+      // Arrange
+      const { cookie, suggestionId } = await suggestionFrom(coffeeDetails('Kapslid'), await plainPhoto(8, 8));
+      const fileName = await storedFileName(suggestionId);
+
+      // Act: "Muu põhjus" alone is refused; with a note it goes through.
+      const withoutNote = await send('POST', `/api/admin/suggestions/${suggestionId}/reject`, fixture.adminCookie, { reason: 'OTHER', note: null });
+      const rejected = await send('POST', `/api/admin/suggestions/${suggestionId}/reject`, fixture.adminCookie, {
+        reason: 'OTHER', note: 'Need on kapslid, mitte oad.',
+      });
+
+      // Assert
+      expect([withoutNote.status, rejected.status]).toEqual([400, 200]);
+      await expectPhotoGone(suggestionId, fileName);
+      expect(await outcomeOf(cookie, suggestionId)).toMatchObject({
+        unread: true, outcome: { kind: 'rejected', reason: 'OTHER', note: 'Need on kapslid, mitte oad.' },
+      });
+    });
+
+    it('Should_LinkTheExistingCoffeeAndDeleteThePhoto_When_TheAdminMarksADuplicate', async () => {
+      // Arrange
+      const { cookie, suggestionId } = await suggestionFrom(coffeeDetails('Kanaari segu'), await plainPhoto(8, 8));
+      const fileName = await storedFileName(suggestionId);
+
+      // Act
+      const marked = await send('POST', `/api/admin/suggestions/${suggestionId}/duplicate`, fixture.adminCookie, { coffeeBeanId: fixture.coffeeId });
+
+      // Assert
+      expect(marked.status).toBe(200);
+      await expectPhotoGone(suggestionId, fileName);
+      expect(await outcomeOf(cookie, suggestionId)).toMatchObject({ outcome: { kind: 'exists', coffee: { slug: coffeeSlug } } });
+    });
+
+    it('Should_AddTheModelToTheMachineList_When_TheAdminApprovesAMachine', async () => {
+      // Arrange
+      const { cookie, suggestionId } = await suggestionFrom({ suggestionType: 'MACHINE_MODEL', manufacturer: 'Kanaari', model: 'Laul 2', kind: null });
+
+      // Act: a machine is never "not whole beans", and a coffee is no outcome for it.
+      const wrongReason = await send('POST', `/api/admin/suggestions/${suggestionId}/reject`, fixture.adminCookie, { reason: 'NOT_WHOLE_BEANS', note: null });
+      const wrongTarget = await send('POST', `/api/admin/suggestions/${suggestionId}/duplicate`, fixture.adminCookie, { coffeeBeanId: fixture.coffeeId });
+      const approved = await send('POST', `/api/admin/suggestions/${suggestionId}/approve-machine`, fixture.adminCookie, {
+        manufacturer: { name: 'Kanaari Masinad', slug: approvedMakerSlug }, name: 'Laul 2', slug: 'laul-2', kind: 'AUTOMATIC',
+      });
+      const machines = await (await fetch('/api/machines')).json() as { manufacturerName: string; modelName: string }[];
+
+      // Assert
+      expect([wrongReason.status, wrongTarget.status, approved.status]).toEqual([422, 422, 201]);
+      expect(machines).toContainEqual(expect.objectContaining({ manufacturerName: 'Kanaari Masinad', modelName: 'Laul 2' }));
+      expect(await outcomeOf(cookie, suggestionId)).toMatchObject({
+        outcome: { kind: 'added', machine: { manufacturerName: 'Kanaari Masinad', modelName: 'Laul 2' } },
+      });
+    });
+
+    // A user's text that the admin carries into a public coffee stays text: in the page's markup,
+    // its meta tags, its JSON-LD, which only a rated coffee has, and its inline payload (CLAUDE.md
+    // § Access). Each starts with a quote, to try to close an attribute or a string first.
+    it('Should_KeepTheTextInert_When_AnApprovedCoffeesNameAndDescriptionHoldMarkup', async () => {
+      // Arrange
+      const name = '"></script><script>window.pwned=1</script>';
+      const description = '"><img src=x onerror=alert(1)>';
+      const { id: raterId, suggestionId } = await suggestionFrom(coffeeDetails(name));
+      const approved = await send('POST', `/api/admin/suggestions/${suggestionId}/approve-coffee`, fixture.adminCookie,
+        coffeeForm(markupSlug, name, description));
+      expect(approved.status).toBe(201);
+      const { id: coffeeId } = await approved.json() as { id: number };
+      await committedDb.insert(rating).values({ userId: raterId, coffeeBeanId: coffeeId, score: 5 });
+
+      // Act
+      const html = await (await fetch(`/kohv/${markupSlug}`)).text();
+
+      // Assert: every JSON-LD block and the payload are whole JSON, so no </script> in the text
+      // ended one early, and they hold the name. Parsed, then compared in JSON's own spelling.
+      const holdsName = (json: string) => JSON.stringify(JSON.parse(json)).includes(JSON.stringify(name).slice(1, -1));
+      const blocks = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1] ?? '');
+      expect(blocks.map(holdsName)).toContain(true);
+      const payload = /<script[^>]*id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+      expect(holdsName(payload)).toBe(true);
+      // Every context escapes the quote (&quot; in text and attributes, \" in JSON), so the text as
+      // typed would show only where something left it raw, free to close what it was in.
+      expect(html).not.toContain(name);
+      expect(html).not.toContain(description);
+      // The tag-like part stays as typed only inside a double-quoted attribute, the meta tags'
+      // `content`, where < and > are plain text: Unhead writes every value double-quoted, with the
+      // quote as &quot;. Each raw one follows an open content=" with no closing quote since.
+      const beforeEachRawTag = html.split('</script><script>window.pwned').slice(0, -1);
+      expect(beforeEachRawTag.length).toBeGreaterThan(0);
+      const elsewhere = beforeEachRawTag.filter(before => !/content="[^"]*&quot;>$/.test(before)).map(before => before.slice(-80));
+      expect(elsewhere).toEqual([]);
     });
   });
 

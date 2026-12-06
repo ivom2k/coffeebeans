@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 
 // Suggestion photos under the private media folder, which no web server mounts (CLAUDE.md
@@ -56,3 +56,29 @@ export const writePhoto = async (privateDir: string, photoPath: string, photo: B
 };
 
 export const removePhoto = (privateDir: string, photoPath: string): Promise<void> => removeFile(fileOf(privateDir, photoPath));
+
+// The admin's photo route. Null when the file is gone, which the route answers with 404.
+export const readPhoto = async (privateDir: string, photoPath: string): Promise<Buffer | null> => {
+  try {
+    return await readFile(fileOf(privateDir, photoPath));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+// After a review has committed, the row no longer names the file, so nothing would ever remove it
+// but this. A failure is logged by its message only and doesn't undo the review: the nightly
+// sweep (Phase 7.4) removes what is left.
+export const removeReviewedPhoto = async (privateDir: string, photoPath: string | null): Promise<void> => {
+  if (photoPath === null) {
+    return;
+  }
+  try {
+    await removePhoto(privateDir, photoPath);
+  } catch (error) {
+    console.error(`Reviewed suggestion photo not removed: ${error instanceof Error ? error.message : 'unknown error'}`);
+  }
+};

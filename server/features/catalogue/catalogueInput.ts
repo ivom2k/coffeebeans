@@ -9,7 +9,7 @@ import { slugPattern } from '../../../shared/utils/slug.ts';
 import { textSchema } from '../security/textInput.ts';
 
 // Checked here too, so a bad slug is a 400 rather than a failed insert.
-const slug = (max: number) => z.string().trim().min(1).max(max).regex(slugPattern);
+export const slugSchema = (max: number) => z.string().trim().min(1).max(max).regex(slugPattern);
 
 // Stored as 14 digits, whatever printed form was typed. Blank means the barcode isn't known yet.
 const optionalGtin = z.string().nullable().transform((value, ctx) => {
@@ -29,7 +29,7 @@ const distinct = <T>(values: readonly T[]) => new Set(values).size === values.le
 export const coffeeInputSchema = z.object({
   brandId: z.number().int().positive(),
   name: textSchema({ min: 1, max: 150 }),
-  slug: slug(200),
+  slug: slugSchema(200),
   status: z.enum(coffeeStatuses),
   roastLevel: z.number().int().min(1).max(5).nullable(),
   packages: z.array(z.object({ sizeG: z.number().int().positive().max(100_000), gtin: optionalGtin })).max(20)
@@ -45,7 +45,7 @@ export const coffeeInputSchema = z.object({
 
 export const brandInputSchema = z.object({
   name: textSchema({ min: 1, max: 100 }),
-  slug: slug(120),
+  slug: slugSchema(120),
   countryCode: z.enum(countryCodes).nullable(),
 }) satisfies z.ZodType<BrandInput>;
 

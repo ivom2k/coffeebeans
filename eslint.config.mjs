@@ -4,22 +4,43 @@ import betterTailwindcss from 'eslint-plugin-better-tailwindcss';
 import { getDefaultSelectors } from 'eslint-plugin-better-tailwindcss/defaults';
 import withNuxt from './.nuxt/eslint.config.mjs';
 
+// CLAUDE.md § Access: every image is decoded through one module, which switches off the loaders
+// the site doesn't accept before any upload can reach them.
+const sharpOnlyInDecoder = { name: 'sharp', message: 'Decode images through server/features/media/imageDecoder.ts.' };
+
 export default withNuxt(
   {
     rules: {
       // CLAUDE.md: never v-html on user-supplied text. A trusted use needs an explicit disable comment.
       'vue/no-v-html': 'error',
-      // CLAUDE.md § Access: every image is decoded through one module, which switches off the
-      // loaders the site doesn't accept before any upload can reach them.
-      'no-restricted-imports': ['error', {
-        paths: [{ name: 'sharp', message: 'Decode images through server/features/media/imageDecoder.ts.' }],
-      }],
+      'no-restricted-imports': ['error', { paths: [sharpOnlyInDecoder] }],
       // CLAUDE.md § Access: the client's address is read in one place, which knows when the
       // forwarded header can be trusted. Read anywhere else, the visitor picks their own address.
       'no-restricted-syntax': ['error',
         { selector: 'CallExpression[callee.name=\'getRequestIP\']', message: 'Use clientSubject() from server/utils/client.ts.' },
         { selector: 'Literal[value=/^x-forwarded-for$/i]', message: 'Use clientSubject() from server/utils/client.ts.' },
       ],
+    },
+  },
+  {
+    // CLAUDE.md § Access: these read drafts or other users' suggestions, so only admin handlers
+    // import them. A public or /api/me/ handler that did would show them to whoever asks. The
+    // sharp rule is repeated: this entry replaces the one above for these files.
+    files: ['server/api/**/*.ts'],
+    ignores: ['server/api/admin/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [sharpOnlyInDecoder],
+        patterns: [{
+          group: [
+            '**/features/catalogue/listCatalogueCoffees*',
+            '**/features/catalogue/getCoffeeForEditing*',
+            '**/features/suggestion/getSuggestionForReview*',
+            '**/features/suggestion/listPendingSuggestions*',
+          ],
+          message: 'Reads drafts or other users’ suggestions: import it only from server/api/admin/.',
+        }],
+      }],
     },
   },
   {
