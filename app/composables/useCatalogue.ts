@@ -40,13 +40,31 @@ export const useCatalogueBrandActions = () => {
   return { create };
 };
 
-// Every country, named in the page's language and in its alphabetical order, for the pickers.
-// Values are plain strings, as loaded coffees carry them; the server checks them against the list.
+type PlaceOption = { label: string; value: string };
+// Carries the options' keys too, so the picker's value-key applies to the group as a whole.
+type PlaceGroupLabel = { type: 'label'; label: string; value?: never };
+
+// Codes named in the page's language and in its alphabetical order. Values are plain strings, as
+// loaded coffees carry them; the server checks them against the list.
+const toPlaceOptions = (codes: readonly string[], name: (code: string) => string): PlaceOption[] => codes
+  .map((code): PlaceOption => ({ label: name(code), value: code }))
+  .toSorted((a, b) => collator.compare(a.label, b.label));
+
+// Every country, for a brand's home country.
 export const useCountryOptions = () => {
   const { countryName } = useFormatters();
-  return computed(() => countryCodes
-    .map((code): { label: string; value: string } => ({ label: countryName(code), value: code }))
-    .toSorted((a, b) => collator.compare(a.label, b.label)));
+  return computed(() => toPlaceOptions(countryCodes, countryName));
+};
+
+// A coffee's origins: the 15 regions in a group above the 249 countries, so scrolling doesn't bury
+// them (decisions log §4). Searching keeps a group's heading while the group has matches.
+export const useOriginOptions = () => {
+  const { t } = useI18n();
+  const { originName } = useFormatters();
+  return computed((): (PlaceGroupLabel | PlaceOption)[][] => [
+    [{ type: 'label', label: t('catalogue.originRegions') }, ...toPlaceOptions(regionCodes, originName)],
+    [{ type: 'label', label: t('catalogue.originCountries') }, ...toPlaceOptions(countryCodes, originName)],
+  ]);
 };
 
 export const createCatalogueCoffee = (input: CoffeeEditorInput) =>

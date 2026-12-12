@@ -38,10 +38,10 @@ export const getCoffeeForEditing = async (db: Database, id: number): Promise<Cof
     .where(eq(coffeeBeanSpecies.coffeeBeanId, id))
     .orderBy(asc(species.sortOrder));
   const origins = await db
-    .select({ countryCode: coffeeBeanOrigin.countryCode })
+    .select({ originCode: coffeeBeanOrigin.originCode })
     .from(coffeeBeanOrigin)
     .where(eq(coffeeBeanOrigin.coffeeBeanId, id))
-    .orderBy(asc(coffeeBeanOrigin.countryCode));
+    .orderBy(asc(coffeeBeanOrigin.originCode));
   const [translation] = await db
     .select({ description: coffeeBeanTranslation.description })
     .from(coffeeBeanTranslation)
@@ -56,7 +56,7 @@ export const getCoffeeForEditing = async (db: Database, id: number): Promise<Cof
     roastLevel: coffee.roastLevel,
     packages: packages.map(pkg => ({ sizeG: pkg.sizeG, gtin: pkg.gtin === null ? null : toPrintedGtin(pkg.gtin) })),
     species: speciesRows.map(row => ({ code: toSpeciesCode(row.code), percentage: row.percentage })),
-    origins: origins.map(origin => origin.countryCode),
+    origins: origins.map(origin => origin.originCode),
     descriptions: { et: translation?.description ?? null },
     imageUrl: coffee.imagePath === null ? null : coffeeImageUrl(coffee.imagePath),
     reviewedAt: coffee.reviewedAt?.toISOString() ?? null,

@@ -22,5 +22,9 @@ export const isSlug = (column: AnyPgColumn): SQL =>
 export const isCountryCode = (column: AnyPgColumn): SQL =>
   sql`${column} ~ '^[A-Z]{2}$'`;
 
+// A country, or a UN M49 region in three digits (shared/utils/origins.ts).
+export const isOriginCode = (column: AnyPgColumn): SQL =>
+  sql`${column} ~ '^([A-Z]{2}|[0-9]{3})$'`;
+
 export const isVocabularyCode = (column: AnyPgColumn): SQL =>
   sql`${column} ~ '^[A-Z][A-Z0-9_]*$'`;

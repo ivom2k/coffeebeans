@@ -109,7 +109,8 @@ const coffees: readonly CoffeeSeed[] = [
     // Two 1 kg packages: the same product can carry different GTINs in different markets.
     packages: [{ sizeG: 1000, gtin: '02001234500111' }, { sizeG: 1000, gtin: '02001234500128' }],
     species: [{ code: 'ARABICA', percentage: 60 }, { code: 'ROBUSTA', percentage: 40 }],
-    origins: [],
+    // The bag names only regions: "Ladina-Ameerika, Aafrika".
+    origins: ['419', '002'],
   },
   {
     brand: 'tormikohv', name: 'Kerge Tuul', slug: 'tormikohv-kerge-tuul', roastLevel: 1, status: 'PUBLISHED',
@@ -228,7 +229,7 @@ const seed = async (db: Database) => {
   await db.insert(coffeeBeanSpecies).values(coffees.flatMap(coffee =>
     coffee.species.map(({ code, percentage }) => ({ coffeeBeanId: lookup(coffeeIds, coffee.slug), speciesCode: code, percentage }))));
   await db.insert(coffeeBeanOrigin).values(coffees.flatMap(coffee =>
-    coffee.origins.map(countryCode => ({ coffeeBeanId: lookup(coffeeIds, coffee.slug), countryCode }))));
+    coffee.origins.map(originCode => ({ coffeeBeanId: lookup(coffeeIds, coffee.slug), originCode }))));
   await db.insert(coffeeBeanTranslation).values(coffees.flatMap(coffee =>
     coffee.description ? [{ coffeeBeanId: lookup(coffeeIds, coffee.slug), locale: 'et' as const, description: coffee.description }] : []));
 

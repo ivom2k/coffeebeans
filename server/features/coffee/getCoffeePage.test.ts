@@ -30,8 +30,9 @@ describe('getCoffeePage', () => {
       { coffeeBeanId: coffee.id, speciesCode: 'ARABICA', percentage: 80 },
     ]);
     await tx.insert(coffeeBeanOrigin).values([
-      { coffeeBeanId: coffee.id, countryCode: 'VN' },
-      { coffeeBeanId: coffee.id, countryCode: 'BR' },
+      { coffeeBeanId: coffee.id, originCode: 'VN' },
+      { coffeeBeanId: coffee.id, originCode: 'BR' },
+      { coffeeBeanId: coffee.id, originCode: '419' },
     ]);
     await rateCoffee(tx, coffee.id, [5, 5, 4, 1]);
 
@@ -49,7 +50,7 @@ describe('getCoffeePage', () => {
         description: 'Pehme segu.',
         packages: [{ sizeG: 1000, gtin: '02001234500012' }, { sizeG: 500, gtin: null }],
         species: [{ code: 'ARABICA', percentage: 80 }, { code: 'ROBUSTA', percentage: 20 }],
-        origins: ['BR', 'VN'],
+        origins: ['419', 'BR', 'VN'],
         ratingCount: 4,
         rawMean: 3.75,
         scoreCounts: [1, 0, 0, 1, 2],

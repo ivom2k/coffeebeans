@@ -68,6 +68,18 @@ describe('createCoffee', () => {
     expect((await listRankedCoffees(tx, noFilters, rules)).unrated.map(item => item.slug)).toEqual(['vallozzi-crema-dolce']);
   }));
 
+  it('Should_KeepTheRegions_When_TheBagNamesOnlyRegions', () => withRollback(async (tx) => {
+    // Arrange: the Caffebo Jokker bag says "Ladina-Ameerika, Aafrika".
+    const brand = await createBrand(tx, { name: 'Vallozzi' });
+
+    // Act
+    const id = await saved(createCoffee(tx, coffeeInput(brand.id, { origins: ['419', '002'] })));
+
+    // Assert: regions sort before countries by code, so the page lists them first.
+    expect((await getCoffeeForEditing(tx, id))?.origins).toEqual(['002', '419']);
+    expect(await pageOf(tx, 'vallozzi-crema-dolce')).toMatchObject({ coffee: { origins: ['002', '419'] } });
+  }));
+
   it('Should_KeepTheCoffeeOutOfEveryPublicList_When_SavedAsDraft', () => withRollback(async (tx) => {
     // Arrange
     const brand = await createBrand(tx, { name: 'Vallozzi' });

@@ -76,9 +76,20 @@ describe('coffeeInputSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('Should_AcceptTheCoffee_When_OriginsMixRegionsAndCountries', () => {
+    // Act
+    const result = coffeeInputSchema.safeParse({ ...validCoffee, origins: ['419', '002', 'ET'] });
+
+    // Assert
+    expect(result.success).toBe(true);
+  });
+
   it.each([
     ['an unknown country', ['XX']],
     ['a country twice', ['BR', 'BR']],
+    ['a region twice', ['419', '419']],
+    ['a region where no coffee grows', ['150']],
+    ['a region without its leading zero', ['2']],
   ])('Should_RejectTheCoffee_When_OriginsHave %s', (_case, origins) => {
     // Act
     const result = coffeeInputSchema.safeParse({ ...validCoffee, origins });
@@ -133,9 +144,9 @@ describe('brandInputSchema', () => {
     expect(input).toEqual({ name: 'Põhjaröst', slug: 'pohjarost', countryCode: null });
   });
 
-  it('Should_RejectTheBrand_When_TheCountryIsNotAnIsoCode', () => {
-    // Act
-    const result = brandInputSchema.safeParse({ name: 'Põhjaröst', slug: 'pohjarost', countryCode: 'ee' });
+  it.each(['ee', '419'])('Should_RejectTheBrand_When_TheCountryIsNotAnIsoCode (%j)', (countryCode) => {
+    // Act: a brand's home is a country, never a region, even though origins take regions.
+    const result = brandInputSchema.safeParse({ name: 'Põhjaröst', slug: 'pohjarost', countryCode });
 
     // Assert
     expect(result.success).toBe(false);

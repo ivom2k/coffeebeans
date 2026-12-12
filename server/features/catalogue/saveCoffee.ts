@@ -37,7 +37,7 @@ const writeDetails = async (tx: Database, coffeeBeanId: number, input: CoffeeEdi
   }
   await tx.delete(coffeeBeanOrigin).where(eq(coffeeBeanOrigin.coffeeBeanId, coffeeBeanId));
   if (input.origins.length > 0) {
-    await tx.insert(coffeeBeanOrigin).values(input.origins.map(countryCode => ({ coffeeBeanId, countryCode })));
+    await tx.insert(coffeeBeanOrigin).values(input.origins.map(originCode => ({ coffeeBeanId, originCode })));
   }
 
   const description = input.descriptions.et;

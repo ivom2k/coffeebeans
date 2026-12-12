@@ -3,7 +3,7 @@ import {
   bigint, char, check, index, integer, pgTable, primaryKey, smallint, text, timestamp, unique, varchar,
 } from 'drizzle-orm/pg-core';
 import { coffeeStatuses } from '../../../shared/types/catalogue.ts';
-import { isCountryCode, isOneOf, isSlug, locales, timestamps } from './common.ts';
+import { isCountryCode, isOneOf, isOriginCode, isSlug, locales, timestamps } from './common.ts';
 import { species } from './vocabularies.ts';
 
 // ARCHIVED = no longer sold, including sold-out limited releases. Archived coffees keep
@@ -90,14 +90,14 @@ export const coffeeBeanSpecies = pgTable('coffee_bean_species', {
   check('coffee_bean_species_pct_chk', sql`${t.percentage} BETWEEN 1 AND 100`),
 ]);
 
-// Where the beans were grown, when the bag says.
+// Where the beans were grown, when the bag says: a country, or a region when the bag names only that.
 export const coffeeBeanOrigin = pgTable('coffee_bean_origin', {
   coffeeBeanId: bigint('coffee_bean_id', { mode: 'number' }).notNull()
     .references(() => coffeeBean.id, { onDelete: 'cascade' }),
-  countryCode: char('country_code', { length: 2 }).notNull(),
+  originCode: varchar('origin_code', { length: 3 }).notNull(), // ISO 3166-1 alpha-2 or UN M49
 }, t => [
-  primaryKey({ name: 'coffee_bean_origin_pkey', columns: [t.coffeeBeanId, t.countryCode] }),
-  check('coffee_bean_origin_country_chk', isCountryCode(t.countryCode)),
+  primaryKey({ name: 'coffee_bean_origin_pkey', columns: [t.coffeeBeanId, t.originCode] }),
+  check('coffee_bean_origin_code_chk', isOriginCode(t.originCode)),
 ]);
 
 // Old slugs of published coffees, answered with a 301. Rows point at the coffee rather

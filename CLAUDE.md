@@ -102,7 +102,7 @@ Solo project: commits go straight to `main`, with no feature branches or pull re
 ### Languages and SEO
 
 - Estonian is the default locale at `/`; Russian comes later under `/ru/` (`prefix_except_default`). UI text comes from locale files, never hard-coded in templates.
-- Vocabulary codes stored in the database are the i18n keys; never store display labels. Coffee and brand names are never translated. Country names come from `Intl.DisplayNames`.
+- Vocabulary codes stored in the database are the i18n keys; never store display labels. Coffee and brand names are never translated. Country names come from `Intl.DisplayNames`; a coffee origin's UN regions come from the locale files (`region.<code>`, named through `originName()`), since Chromium's Intl data names only `419`.
 - Coffee pages are `noindex` and left out of the sitemap until their first rating.
 - Until launch the whole site is non-indexable, through `NUXT_SITE_INDEXABLE=false` in the server's `.env` (`deploy/compose.yaml` requires the variable). That is the only switch: don't also set `site.indexable` in `nuxt.config.ts`.
 - Public URLs never break: an old slug of a published coffee answers with a 301 to the current URL (`coffee_bean_slug_redirect`, maintained by a trigger).

@@ -4,7 +4,7 @@ import type { CoffeeDetails } from '#shared/types/coffee';
 const props = defineProps<{ coffee: CoffeeDetails }>();
 
 const { t } = useI18n();
-const { countryName, formatPackageSize } = useFormatters();
+const { originName, formatPackageSize } = useFormatters();
 
 // Species codes are i18n keys (decisions log §9). Percentages are optional per blend.
 const composition = computed(() => props.coffee.species
@@ -13,7 +13,7 @@ const composition = computed(() => props.coffee.species
     : t('coffee.speciesShare', { percentage, species: t(`species.${code}`) }))
   .join(', '));
 
-const origins = computed(() => props.coffee.origins.map(countryName).join(', '));
+const origins = computed(() => props.coffee.origins.map(originName).join(', '));
 
 const packages = computed(() => props.coffee.packages.map(pkg => ({
   size: formatPackageSize(pkg.sizeG),

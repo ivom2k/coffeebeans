@@ -74,10 +74,10 @@ export const getCoffeePage = async (
     // Postgres sorts NULLs first in descending order; unquantified species go last.
     .orderBy(sql`${coffeeBeanSpecies.percentage} DESC NULLS LAST`, asc(species.sortOrder));
   const origins = await db
-    .select({ countryCode: coffeeBeanOrigin.countryCode })
+    .select({ originCode: coffeeBeanOrigin.originCode })
     .from(coffeeBeanOrigin)
     .where(eq(coffeeBeanOrigin.coffeeBeanId, coffee.id))
-    .orderBy(asc(coffeeBeanOrigin.countryCode));
+    .orderBy(asc(coffeeBeanOrigin.originCode));
   const issueRows = await db
     .select({
       machineKind: coffeeBeanMachineIssueSummary.machineKind,
@@ -101,7 +101,7 @@ export const getCoffeePage = async (
       description: translation?.description ?? null,
       packages,
       species: speciesRows,
-      origins: origins.map(origin => origin.countryCode),
+      origins: origins.map(origin => origin.originCode),
       ratingCount: coffee.ratingCount,
       rawMean: coffee.rawMean,
       scoreCounts: [coffee.score1Count, coffee.score2Count, coffee.score3Count, coffee.score4Count, coffee.score5Count],

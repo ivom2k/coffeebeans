@@ -1,6 +1,7 @@
 // The officially assigned ISO 3166-1 alpha-2 codes, for a brand's home country and a coffee's
-// origins. Names come from Intl.DisplayNames in the visitor's language. A fixed list rather than
-// one derived from Intl: ICU also names codes that aren't countries (EU, UN, XK, ZZ).
+// origins (which also take regions, origins.ts). Names come from Intl.DisplayNames in the
+// visitor's language. A fixed list rather than one derived from Intl: ICU also names codes that
+// aren't countries (EU, UN, XK, ZZ).
 export const countryCodes = [
   'AD', 'AE', 'AF', 'AG', 'AI', 'AL', 'AM', 'AO', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AW', 'AX', 'AZ',
   'BA', 'BB', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BL', 'BM', 'BN', 'BO', 'BQ', 'BR', 'BS',

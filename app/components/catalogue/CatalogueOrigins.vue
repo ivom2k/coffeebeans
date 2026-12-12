@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Where the beans were grown, when the bag says. Chips with a remove button each, and a search
-// field that finds a country by its Estonian name.
+// field that finds a region or a country by its Estonian name.
 const origins = defineModel<string[]>({ required: true });
 
-const countries = useCountryOptions();
+const places = useOriginOptions();
 const labelId = useId();
 </script>
 
@@ -17,7 +17,7 @@ const labelId = useId();
     </h2>
     <UInputMenu
       v-model="origins"
-      :items="countries"
+      :items="places"
       value-key="value"
       multiple
       :aria-labelledby="labelId"

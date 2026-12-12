@@ -5,6 +5,7 @@ import {
 import { speciesShare } from '../../../shared/utils/catalogue.ts';
 import { countryCodes } from '../../../shared/utils/countries.ts';
 import { toGtin14 } from '../../../shared/utils/gtin.ts';
+import { originCodes } from '../../../shared/utils/origins.ts';
 import { slugPattern } from '../../../shared/utils/slug.ts';
 import { textSchema } from '../security/textInput.ts';
 
@@ -38,7 +39,7 @@ export const coffeeInputSchema = z.object({
   species: z.array(z.object({ code: z.enum(speciesCodes), percentage: z.number().int().min(1).max(100).nullable() }))
     .refine(rows => distinct(rows.map(row => row.code)), 'Each species at most once')
     .refine(rows => speciesShare(rows).valid, 'Percentages must add up to 100 when every species has one'),
-  origins: z.array(z.enum(countryCodes)).max(30).refine(distinct, 'Each country at most once'),
+  origins: z.array(z.enum(originCodes)).max(30).refine(distinct, 'Each origin at most once'),
   // Blank means no description, stored as no row rather than an empty one.
   descriptions: z.object({ et: textSchema({ max: 2000, multiline: true }).nullable().transform(text => text || null) }),
 }) satisfies z.ZodType<CoffeeEditorInput>;
