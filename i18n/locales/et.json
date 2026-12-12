@@ -177,7 +177,7 @@
     "issueShare": "{withIssues} / {answered} vastanust",
     "tooFewAnswers": "Liiga vähe vastuseid ({count})",
     "issueThreshold": "Osakaalu näitame, kui vastuseid on vähemalt {count}.",
-    "detailsTitle": "Pakendi andmed",
+    "detailsTitle": "Kohvi andmed pakendil",
     "roastLevel": "Röstiaste",
     "roastValue": "{level} / 5",
     "roastBarLabel": "Röstiaste {level} viiest",
