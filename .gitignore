@@ -23,9 +23,10 @@ logs
 .env.*
 !.env.example
 
-# Local docs
+# Local docs and scripts
 CLAUDE.local.md
 /docs/
+/.claude/local/
 
 # Coffee photos uploaded in development (production keeps them on a volume)
 /media/

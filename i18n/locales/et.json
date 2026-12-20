@@ -1,7 +1,8 @@
 {
   "site": {
     "name": "kohvioad",
-    "homeLink": "kohvioad avaleht"
+    "homeLink": "kohvioad avaleht",
+    "language": "{code}, keel: {name}"
   },
   "home": {
     "title": "Kontrolli kohvi enne ostmist",

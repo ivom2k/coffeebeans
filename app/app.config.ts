@@ -8,9 +8,12 @@ export default defineAppConfig({
       error: 'brick',
     },
     // Nuxt UI outlines a field with ring, a box-shadow, which Windows High Contrast (forced
-    // colours) drops, leaving no edge at all; there a real border takes its place.
+    // colours) drops, leaving no edge at all; there a real border takes its place. Popovers too.
     input: {
       slots: { base: 'forced-colors:border' },
+    },
+    popover: {
+      slots: { content: 'forced-colors:border' },
     },
     // Nuxt UI rings a focused button in its colour at 25 % opacity, under 2:1 on white, where
     // a focus ring needs 3:1. Solid primary instead, set off from the button so it still shows
