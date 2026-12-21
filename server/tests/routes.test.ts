@@ -43,6 +43,9 @@ import { gifImage, hugeClaimedPng, plainPhoto, sidewaysPhotoWithLocation, svgIma
 // site and a body over its limit, and is counted by the rate limiter. The middleware that does
 // it runs for every route, so what these tables guard against is an endpoint added later that
 // nobody listed: a test fails until it has a row.
+//
+// The absent routes block shows that routes a module serves only in development, such as the ones
+// that run Nitro's tasks, are not in the build.
 
 const rootDir = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -160,6 +163,15 @@ const otherWriteRoutes = [
 // Every request that can change something. Built from the tables above, so a row added there
 // is guarded here; a test below fails when a file that writes is in none of them.
 const writeRoutes = [...adminRoutes, ...meRoutes, ...otherWriteRoutes].filter(route => route.method !== 'GET');
+
+// Routes the built server must not answer. Nitro lists and runs its tasks over HTTP in its dev
+// preset only (nitropack's presets/_nitro/runtime/nitro-dev.mjs); built, they would let any
+// visitor run the nightly cleanup. Phase 9's inventory of the routes modules add grows this list.
+const absentRoutes = [
+  { method: 'GET', path: '/_nitro/tasks' },
+  { method: 'GET', path: '/_nitro/tasks/cleanup' },
+  { method: 'POST', path: '/_nitro/tasks/cleanup' },
+];
 
 // The three ways a browser says a request came from somewhere else (decisions log §7).
 const foreignOrigins: { from: string; headers: Record<string, string> }[] = [
@@ -1305,6 +1317,21 @@ describe('routes', async () => {
       // Assert: a bucket of its own, or a stated reason to have none, never the fallback.
       expect(rule).toBeDefined();
       expect(rule).not.toEqual({ bucket: buckets.unlisted, by: 'user' });
+    });
+  });
+
+  describe('absent routes', () => {
+    it.each(absentRoutes)('Should_Answer404_When_Requesting $method $path', async ({ method, path }) => {
+      // Act: from this site, as the dev route takes a task's payload, so the request guard lets a
+      // POST through to the router.
+      const response = await fetch(path, {
+        method,
+        headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+        ...(method === 'POST' ? { body: '{"payload":{}}' } : {}),
+      });
+
+      // Assert
+      expect(response.status).toBe(404);
     });
   });
 

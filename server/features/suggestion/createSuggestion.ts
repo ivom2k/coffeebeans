@@ -71,7 +71,8 @@ export type CreateSuggestionResult
 type NewSuggestion = { userId: number; input: SuggestionInput; photo: Buffer | null };
 
 // A refused or failed insert leaves no file behind. A file that can't be removed is left to the
-// nightly sweep (Phase 7.4); the error that matters is the one that stopped the insert.
+// nightly sweep (server/tasks/cleanup.ts); the error that matters is the one that stopped the
+// insert.
 const discardPhoto = async (privateDir: string, photoPath: string | null) => {
   if (photoPath === null) {
     return;

@@ -81,6 +81,15 @@ export default defineNuxtConfig({
     payloadExtraction: 'client',
   },
   compatibilityDate: '2025-07-15',
+  nitro: {
+    // The nightly cleanup (server/tasks/cleanup.ts, decisions log §5) runs inside the app, so no
+    // other container holds the database password or a mount of the private photos. Nitro serves
+    // its task routes only in development, so production gains no route; routes.test.ts holds
+    // that. The schedule runs on the container's clock, which is UTC: 05:17 in Tallinn in winter,
+    // 06:17 in summer. Off the hour, away from anything else timed to it.
+    experimental: { tasks: true },
+    scheduledTasks: { '17 3 * * *': ['cleanup'] },
+  },
   typescript: {
     // Root-level tool configs aren't in any generated tsconfig; this makes `npm run check` cover them.
     // Paths are relative to .nuxt/, where the tsconfig is generated.

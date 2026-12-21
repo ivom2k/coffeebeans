@@ -8,12 +8,20 @@ import withNuxt from './.nuxt/eslint.config.mjs';
 // the site doesn't accept before any upload can reach them.
 const sharpOnlyInDecoder = { name: 'sharp', message: 'Decode images through server/features/media/imageDecoder.ts.' };
 
+// The nightly cleanup deletes feedback and photos. Only the scheduled task runs it, so no request
+// can, and no handler can be one import away from it.
+const maintenanceOnlyInTasks = {
+  // The second pattern is a sibling feature's relative import.
+  group: ['**/features/maintenance/*', '../maintenance/*'],
+  message: 'Deletes data on a schedule: only server/tasks/ imports it.',
+};
+
 export default withNuxt(
   {
     rules: {
       // CLAUDE.md: never v-html on user-supplied text. A trusted use needs an explicit disable comment.
       'vue/no-v-html': 'error',
-      'no-restricted-imports': ['error', { paths: [sharpOnlyInDecoder] }],
+      'no-restricted-imports': ['error', { paths: [sharpOnlyInDecoder], patterns: [maintenanceOnlyInTasks] }],
       // CLAUDE.md § Access: the client's address is read in one place, which knows when the
       // forwarded header can be trusted. Read anywhere else, the visitor picks their own address.
       'no-restricted-syntax': ['error',
@@ -25,7 +33,7 @@ export default withNuxt(
   {
     // CLAUDE.md § Access: these read drafts or other users' suggestions, so only admin handlers
     // import them. A public or /api/me/ handler that did would show them to whoever asks. The
-    // sharp rule is repeated: this entry replaces the one above for these files.
+    // sharp and cleanup rules are repeated: this entry replaces the one above for these files.
     files: ['server/api/**/*.ts'],
     ignores: ['server/api/admin/**'],
     rules: {
@@ -39,9 +47,14 @@ export default withNuxt(
             '**/features/suggestion/listPendingSuggestions*',
           ],
           message: 'Reads drafts or other users’ suggestions: import it only from server/api/admin/.',
-        }],
+        }, maintenanceOnlyInTasks],
       }],
     },
+  },
+  {
+    // The task that runs the cleanup.
+    files: ['server/tasks/**'],
+    rules: { 'no-restricted-imports': ['error', { paths: [sharpOnlyInDecoder] }] },
   },
   {
     // The decoder itself, and tests, which build and inspect images.

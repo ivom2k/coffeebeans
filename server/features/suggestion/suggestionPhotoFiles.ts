@@ -1,15 +1,27 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
+import { lstat, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 
 // Suggestion photos under the private media folder, which no web server mounts (CLAUDE.md
 // § Access). Every path has this shape, the same one suggestion_image_path_chk allows in the
 // table, and is checked before any file operation: a row edited by hand can't point the server
 // at another file.
+const photoFolder = 'suggestion';
 const storedPathPattern = /^suggestion\/[0-9a-f]{32}\.webp$/;
 
 // Random, so a name says nothing about who sent it and can't be guessed.
-export const newPhotoPath = () => `suggestion/${randomBytes(16).toString('hex')}.webp`;
+export const newPhotoPath = () => `${photoFolder}/${randomBytes(16).toString('hex')}.webp`;
+
+// The path a file in the photo folder would have in the table, or null for a name the app never
+// writes. The nightly sweep turns what it lists into paths through this.
+export const storedPathOf = (fileName: string): string | null => {
+  const photoPath = `${photoFolder}/${fileName}`;
+  return storedPathPattern.test(photoPath) ? photoPath : null;
+};
+
+// The folder that holds every photo, for the nightly sweep to list.
+export const photoFolderOf = (privateDir: string): string => resolve(privateDir, photoFolder);
 
 // The file's place on disk, only for a path the server generates and only inside the folder.
 const fileOf = (privateDir: string, photoPath: string): string => {
@@ -69,9 +81,21 @@ export const readPhoto = async (privateDir: string, photoPath: string): Promise<
   }
 };
 
+// lstat, so a link is reported as a link and never followed. Null when nothing is there.
+export const statPhoto = async (privateDir: string, photoPath: string): Promise<Stats | null> => {
+  try {
+    return await lstat(fileOf(privateDir, photoPath));
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) {
+      return null;
+    }
+    throw error;
+  }
+};
+
 // After a review has committed, the row no longer names the file, so nothing would ever remove it
 // but this. A failure is logged by its message only and doesn't undo the review: the nightly
-// sweep (Phase 7.4) removes what is left.
+// sweep (server/features/maintenance/sweepSuggestionPhotos.ts) removes what is left.
 export const removeReviewedPhoto = async (privateDir: string, photoPath: string | null): Promise<void> => {
   if (photoPath === null) {
     return;

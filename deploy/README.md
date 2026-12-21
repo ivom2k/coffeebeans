@@ -147,7 +147,7 @@ docker compose run --rm migrate npm run db:seed
 
 ### 11. Admin role
 
-The coffee editor at https://kohvioad.eu/admin is for accounts whose `app_user.role` is `ADMIN`; everyone signs up as `USER`. Sign in once with your Google account, then over the DBeaver tunnel (Routine operations below) find your row and promote it:
+The coffee editor at https://kohvioad.eu/admin is for accounts whose `app_user.role` is `ADMIN`; everyone signs up as `USER`. Sign in once with your Google account, then in the database, over the SSH tunnel (Routine operations below), find your row and promote it:
 
 ```sql
 SELECT id, created_at FROM app_user WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 5;
@@ -172,9 +172,9 @@ Suggestion photos (Phase 7) wait for review in a second named volume, `kohvioad_
 - **See it.** `docker volume ls` lists `kohvioad_media_private` after the first deploy that has it; `docker compose exec app ls -ld /app/media-private` must show the owner `node`, as for `media`.
 - **Check the isolation.** `docker compose config` prints the stack as Compose reads it: `media_private` appears under `app`'s volumes and not under `caddy`'s. `docker inspect kohvioad-caddy-1 --format "{{range .Mounts}}{{.Destination}} {{end}}"` lists what the running Caddy really mounts: `/srv/media`, `/etc/caddy`, `/data` and `/config`, nothing else.
 - **Keep it.** It survives redeploys like the others, and `docker compose down -v` deletes it with them. The files are short-lived by design (deleted at review), so the backups leave it out.
-- **The pending photos.** `docker compose exec app ls -la /app/media-private/suggestion` lists them: one `<32 hex characters>.webp` per suggestion that came with a photo and is still waiting. The name is random, so it says nothing about who sent it; `SELECT id, created_at FROM suggestion WHERE image_path = 'suggestion/<name>.webp';` in DBeaver finds its row. The site takes at most 500 waiting photos (about 200 MB) and 2000 waiting suggestions (`shared/utils/suggestion.ts`); past that, new ones are refused with a 503 until the queue is reviewed in `/admin/ettepanekud`.
-- **A photo's life.** It is written when the suggestion arrives and deleted when the admin decides, whatever the outcome: the row stops naming it in the same transaction as the decision, and the file goes right after. Only while the suggestion waits does `/api/admin/suggestions/<id>/photo` serve it, to the admin alone. A file the deletion missed is logged as `Reviewed suggestion photo not removed: …` (`docker compose logs app`); until the nightly cleanup arrives (Phase 7.4), remove it by hand once `SELECT 1 FROM suggestion WHERE image_path = 'suggestion/<name>.webp';` finds no row.
-- **A draft coffee made from a suggestion.** The suggestion points at it (`resulting_coffee_bean_id`, no cascade), so deleting that draft in DBeaver fails with a foreign-key error until the suggestion points elsewhere or is deleted first. Its author sees the suggestion as waiting until the coffee is published.
+- **The pending photos.** `docker compose exec app ls -la /app/media-private/suggestion` lists them: one `<32 hex characters>.webp` per suggestion that came with a photo and is still waiting. The name is random, so it says nothing about who sent it; `SELECT id, created_at FROM suggestion WHERE image_path = 'suggestion/<name>.webp';` in the database finds its row. The site takes at most 500 waiting photos (about 200 MB) and 2000 waiting suggestions (`shared/utils/suggestion.ts`); past that, new ones are refused with a 503 until the queue is reviewed in `/admin/ettepanekud`.
+- **A photo's life.** It is written when the suggestion arrives and deleted when the admin decides, whatever the outcome: the row stops naming it in the same transaction as the decision, and the file goes right after. Only while the suggestion waits does `/api/admin/suggestions/<id>/photo` serve it, to the admin alone. A file the deletion missed is logged as `Reviewed suggestion photo not removed: …` (`docker compose logs app`), and the nightly cleanup removes it (below).
+- **A draft coffee made from a suggestion.** The suggestion points at it (`resulting_coffee_bean_id`, no cascade), so deleting that draft in the database fails with a foreign-key error until the suggestion points elsewhere or is deleted first. Its author sees the suggestion as waiting until the coffee is published.
 
 ## What the server refuses
 
@@ -203,8 +203,8 @@ The footer's "Tagasiside" needs no account. The admin reads the messages at http
 - **The key.** `NUXT_IP_HMAC_KEY` in `.env`, 64 hex characters from `openssl rand -hex 32`. `compose.yaml` requires it, so a server without it stops the deploy at `docker compose pull` with "required variable NUXT_IP_HMAC_KEY is missing a value", and the running site stays as it was.
 - **Add it** (bash, from `/opt/kohvioad/deploy`): `echo "NUXT_IP_HMAC_KEY=$(openssl rand -hex 32)" >> .env`. `>>` appends; a single `>` would replace the whole file. Then `grep -c '^NUXT_IP_HMAC_KEY=' .env` must print `1`; `2` means it ran twice, so remove one line with `nano .env`.
 - **Rotate it** by replacing the value and running `docker compose up -d`. Nothing breaks: old hashes simply stop matching new ones, which resets each sender's daily count. It is a secret of its own so that rotating it never signs anyone out, as changing `NUXT_SESSION_PASSWORD` does.
-- **Clear spam** in DBeaver (Routine operations). Look first: `SELECT id, created_at, ip_hmac, left(message, 80) FROM feedback WHERE created_at > now() - interval '1 day' ORDER BY created_at DESC;`. A flood from one sender shares one `ip_hmac`, so delete by that value: `DELETE FROM feedback WHERE ip_hmac = '<the hash>';`. Deleted rows no longer count towards the daily caps.
-- **Retention.** The nightly cleanup task (Phase 7.4) clears the hashes after 30 days and deletes messages after 12 months.
+- **Clear spam** in the database (Routine operations). Look first: `SELECT id, created_at, ip_hmac, left(message, 80) FROM feedback WHERE created_at > now() - interval '1 day' ORDER BY created_at DESC;`. A flood from one sender shares one `ip_hmac`, so delete by that value: `DELETE FROM feedback WHERE ip_hmac = '<the hash>';`. Deleted rows no longer count towards the daily caps.
+- **Retention.** The nightly cleanup (below) clears the hashes after 30 days and deletes messages after 12 months, whatever their status.
 
 ## The app container's limits
 
@@ -213,6 +213,77 @@ The footer's "Tagasiside" needs no account. The admin reads the messages at http
 - **See the usage.** `docker stats --no-stream` prints one line per container: `MEM USAGE / LIMIT` should read a few hundred MiB of `900MiB` for the app, and `PIDS` a few dozen.
 - **Was it killed?** `docker inspect kohvioad-app-1 --format "{{.State.OOMKilled}} restarts={{.RestartCount}}"`. `true` means the kernel stopped it at the limit; `restart: unless-stopped` has already started it again. If that happens without an upload in progress, the limit is too low for the app itself: raise `mem_limit` in `compose.yaml`.
 - **The limit and Node.** Node sizes its heap from the container's limit, so it collects garbage before it reaches the cap rather than being killed at it.
+
+## Nightly cleanup
+
+Every night at 03:17 UTC (05:17 in Tallinn in winter, 06:17 in summer) the app runs `server/tasks/cleanup.ts` inside its own process, with no separate container or cron job. It keeps the retention promises in decisions log §5:
+
+- deletes feedback messages sent more than 12 months ago, whatever their status;
+- clears the address hash on feedback older than 30 days, and keeps the message;
+- removes suggestion photos from `/app/media-private/suggestion` that no suggestion names any more, once they are an hour old. It deletes only files with the names the app gives them, never follows a link, and only counts anything else it finds.
+
+Each rule goes by age, so a night without a run (the app was restarting at 03:17, say, during a deploy) is caught up by the next one. The commands below are bash, from `/opt/kohvioad/deploy`; the queries run in the database (Routine operations).
+
+### See the last runs
+
+At any time of day:
+
+```bash
+docker compose logs -t --since 48h app | grep 'cleanup:'
+```
+
+- `logs app` prints the app container's output; it changes nothing. `-t` puts the time each line was written in front of it (UTC, so `03:17` for a scheduled run). `--since 48h` covers two nights, so there is a line even just before 03:17. Without `-f` the command ends instead of waiting for new lines. `grep 'cleanup:'` keeps the cleanup's lines, failures included.
+- The log is the current container's only, and every deploy replaces the container, so nights from before the last deploy aren't there.
+- A normal night is one line, of counts only: no message, no hash, no file name.
+
+  ```text
+  app-1  | 2026-12-22T03:17:00.412Z cleanup: 0 old messages deleted, 2 feedback hashes cleared, 0 photos removed, 0 unknown files, 0 photos missing
+  ```
+
+What the counts mean:
+
+- **`N photos removed`** above 0 means a review's or an upload's own delete missed those files earlier; the app logged why at that moment (`Reviewed suggestion photo not removed: …`).
+- **`N unknown files`** above 0: something that isn't the app wrote into the folder, or a folder or link sits there. The sweep leaves them alone. The listing below shows them; the app's own files are 32 hexadecimal characters plus `.webp`.
+- **`N photos missing`** above 0: waiting suggestions name a photo the folder doesn't hold, so the queue in `/admin/ettepanekud` shows them without one. Nothing is changed. A sudden jump after server work means the `media_private` volume was replaced or not mounted (Private uploads, above).
+- **`photo sweep stopped at its entry limit`**: the folder holds more than 10 000 entries, far more than the 500 waiting photos the site allows. The sweep looks at no more than that in a night, so find out what writes there.
+- **A failure** adds a line of its own, `cleanup: <job> failed: <message>`, and the summary says `<job> failed` in place of its count; the other jobs still run. A file-system error names the file it failed on, a random name that says nothing about its sender. `EACCES` means `/app/media-private` isn't owned by `node`; a database message means Postgres was down or refused at that moment. The next night tries again, so act if it fails twice.
+- **No line at all** for a night counts only if the app was already up at that 03:17: `docker compose ps` shows since when (`Up 5 hours`). Up since before it and still no line, two nights in a row, means the schedule didn't start: read `docker compose logs --tail 200 app` from the app's start.
+
+### Before a run: what it will do
+
+The log names no file, so to know what a run will touch, look before it. Each query counts what a run started now would do; rows that cross the line before 03:17 add to it.
+
+- **Messages it will delete**, in the database:
+
+  ```sql
+  SELECT count(*) FROM feedback WHERE created_at < now() - interval '12 months';
+  ```
+
+- **Hashes it will clear**, in the database:
+
+  ```sql
+  SELECT count(*) FROM feedback WHERE ip_hmac IS NOT NULL AND created_at < now() - interval '30 days';
+  ```
+
+- **Photos it will remove.** First what the folder holds:
+
+  ```bash
+  docker compose exec app ls -la --time-style=+%F_%T /app/media-private/suggestion
+  ```
+
+  `exec app` runs `ls` inside the running app container, the only one that mounts the folder; it changes nothing. `--time-style` prints each file's full date and time (UTC). `No such file or directory` means no photo was ever sent. Then what the rows name, in the database:
+
+  ```sql
+  SELECT id, created_at, image_path FROM suggestion WHERE image_path IS NOT NULL;
+  ```
+
+  A `.webp` file that no `image_path` names (`suggestion/<name>.webp`) and that is over an hour old will be removed. Anything else without the app's naming is an unknown file, and a row whose file isn't listed is a missing photo.
+
+After the run, the two counts give 0, and the removed files are gone from the listing.
+
+### No route runs it
+
+Production has no URL that starts the task, on purpose: anyone could call it. In development, **(cmd)** `curl http://localhost:3000/_nitro/tasks/cleanup` runs it at once against the development database and the repository's `media-private/`, and answers with its counts as JSON. That route answers a GET from any site while the dev server runs, which is accepted: a run does only what that night's run would do (decisions log §5).
 
 ## Routine operations
 
@@ -228,7 +299,7 @@ All from `/opt/kohvioad/deploy`, where Compose finds `compose.yaml` and `.env`.
 
 - **Rollback.** A rollback works while that commit's images are still in GHCR. Drizzle has no down migrations, so the older app has to cope with the newer schema. That holds for additive changes (new tables or columns) and breaks for renames and drops.
 - **Postgres and Caddy updates.** Step 3 of the monthly maintenance below.
-- **DBeaver.** **(cmd)** `ssh -N -L 5433:127.0.0.1:5432 <admin>@<ip>`, then connect DBeaver to `localhost:5433` with the credentials from `.env`.
+- **The database.** **(cmd)** `ssh -N -L 5433:127.0.0.1:5432 <admin>@<ip>` opens the tunnel: `-L` forwards port 5433 on the PC to Postgres on the server's loopback, and `-N` runs no remote command, so the window just holds the tunnel until Ctrl+C. Then connect VS Code's Postgres extension to `localhost:5433` with the credentials from `.env`.
 - **Restore.** Until launch there are no provider backups or snapshots. The server holds only the fictional seed, so a broken one is rebuilt from this runbook. Restoring the database from an off-provider dump arrives with launch.
 
 ## Monthly maintenance
@@ -286,12 +357,14 @@ What runs by itself: Ubuntu installs its security updates daily (`unattended-upg
    df -h /
    free -h
    ssh-keygen -lf ~/.ssh/authorized_keys
+   docker compose logs -t --since 48h app | grep 'cleanup:'
    ```
 
    - `db` is `healthy`, `app` and `caddy` are `Up`, and `migrate` is missing or `Exited (0)`. `Restarting` is a crash loop: read `docker compose logs --tail 100 app`.
    - The disk stays under about 80 %. `docker system df` shows Docker's share of it.
    - Swap `used` that grows from month to month means 2 GB of RAM is getting tight.
    - Exactly two keys: yours and `kohvioad-github-deploy`. Any other line is someone else's way in.
+   - One `cleanup:` line for each 03:17 since the app started (`Up …` in `ps` above; a deploy starts it anew, log included), with no `failed` in them (Nightly cleanup, above).
    - **(cmd)** `curl -s -o NUL -w "%{http_code}" https://kohvioad.eu/` prints `200`. `-o NUL` throws the page away (NUL is Windows' empty file) and `-w` prints only the status code. Run from the PC, it tests the whole path: DNS, the firewall, the certificate, Caddy and the app.
 
 6. **The app image.** It gets Node and Debian fixes only when CI builds it, since the build pulls the newest `node:26-slim`. If nothing was pushed to `main` this month, **(cmd)** `gh workflow run ci.yml --ref main` (or GitHub → Actions → CI → Run workflow) rebuilds the same commit and deploys it. **(cmd)** `gh run watch` follows the run.
