@@ -294,7 +294,7 @@ All from `/opt/kohvioad/deploy`, where Compose finds `compose.yaml` and `.env`.
 | What runs, which image tags | `docker compose ps` |
 | Recent logs | `docker compose logs --tail 100 app` (also `caddy`, `db`, `migrate`) |
 | Redeploy or roll back | `./deploy.sh <full sha of a commit on main>` |
-| Update Postgres and Caddy within their major versions | `docker compose pull db caddy && docker compose up -d` |
+| Update Postgres and Caddy within their major versions | `docker compose pull db caddy && docker compose up -d --force-recreate db caddy` (monthly maintenance, step 3) |
 | Launch: allow indexing | set `NUXT_SITE_INDEXABLE=true` in `.env`, then `docker compose up -d` |
 
 - **Rollback.** A rollback works while that commit's images are still in GHCR. Drizzle has no down migrations, so the older app has to cope with the newer schema. That holds for additive changes (new tables or columns) and breaks for renames and drops.
@@ -313,7 +313,7 @@ What runs by itself: Ubuntu installs its security updates daily (`unattended-upg
    sudo tail -n 30 /var/log/unattended-upgrades/unattended-upgrades.log
    ```
 
-   `apt-daily-upgrade.timer` starts the daily install: its LAST column should be under a day old. The times move from day to day on purpose (a random delay, so not every Ubuntu server hits the mirrors at once), and they are in UTC, the server's clock. The log lists each run and what it installed. Its `Allowed origins are:` line shows that only Ubuntu's own packages qualify. Without `sudo`, `tail` fails with `Permission denied`: the folder is readable only by root and the `adm` group.
+   In the first command's table, the row whose UNIT is `apt-daily-upgrade.timer` (a timer's name, not a command) starts the daily install: its LAST column should be under a day old. The times move from day to day on purpose (a random delay, so not every Ubuntu server hits the mirrors at once), and they are in UTC, the server's clock. The log lists each run and what it installed. Its `Allowed origins are:` line shows that only Ubuntu's own packages qualify. Without `sudo`, `tail` fails with `Permission denied`: the folder is readable only by root and the `adm` group.
 
 2. **What the automatic updates skip:** Docker Engine, which comes from Docker's repository, and Ubuntu's non-security fixes (`-updates`).
 
@@ -332,12 +332,16 @@ What runs by itself: Ubuntu installs its security updates daily (`unattended-upg
 
    ```bash
    docker compose pull db caddy
-   docker compose up -d
+   docker compose up -d --force-recreate db caddy
    docker compose ps
+   docker compose logs --tail 50 caddy
    ```
 
-   - `pull` fetches the newest image for the tags `postgres:18` and `caddy:2`, so patch releases within the major version, without touching what runs. `up -d` is meant to recreate the containers whose image changed, but it can miss one: on 2026-12-05 it left Caddy on its old image. The volumes stay either way, and with them the database and the certificates.
-   - In `ps`, the IMAGE column should read `postgres:18` and `caddy:2`. A bare image ID instead (such as `4e2425f60095`) means that container still runs an old image, which the tag no longer names. `docker compose up -d --force-recreate caddy` (or `db`) replaces it, with a few seconds without that service; `docker compose logs --tail 50 caddy` then shows whether it started.
+   - `pull` fetches the newest image for the tags `postgres:18` and `caddy:2`, so patch releases within the major version, without touching what runs.
+   - `up -d --force-recreate db caddy` replaces both containers, whether or not their image changed. A plain `up -d` is meant to replace those whose image changed, but it left Caddy on its old image twice, on 2026-12-05 and 2026-12-21: its line said `Running` while Postgres was replaced. The cost is a few seconds without the site and the database. The volumes stay, and with them the database and the certificates. `up` also makes sure what they depend on runs: the app stays `Running`, and the migration service runs once more, finds nothing to apply and ends `Exited`.
+   - Compose redraws each container's line while it works, and the last word is where it ended: `Running` left alone, `Started` replaced and started, `Healthy` waited for its health check, `Exited` a one-time service that finished.
+   - In `ps`, the IMAGE column should read `postgres:18` and `caddy:2`, created seconds ago. A bare image ID instead (such as `4e2425f60095`) means that container still runs an old image, which the tag no longer names: run the `up` line again.
+   - In the log, Caddy has started when it says `serving initial configuration` with no `error` line. The two `warn` lines about HTTP/2 and HTTP/3 on `:80` are normal: port 80 only redirects to HTTPS.
    - The replaced images remain in `docker images` as `<none>` until a deploy's cleanup a week later.
    - Postgres ships minor releases every quarter, on the second Thursday of February, May, August and November. After one, or after a security release of either, this step is worth running between the monthly rounds too.
    - Never change the tag to a new major version here. Postgres 19 can't read 18's data folder, so the container would refuse to start. A major upgrade is a dump and restore, planned on its own.
