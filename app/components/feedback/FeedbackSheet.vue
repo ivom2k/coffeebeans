@@ -24,14 +24,18 @@ const canSend = computed(() => message.value.trim() !== '' && !sending.value);
 const send = async () => {
   sending.value = true;
   failure.value = null;
+  const sent = message.value;
   try {
     // The path without its query: the server keeps no more than that either.
     await $fetch('/api/feedback', {
       method: 'POST',
-      body: { message: message.value, pagePath: route.path, website: website.value },
+      body: { message: sent, pagePath: route.path, website: website.value },
     });
-    message.value = '';
-    open.value = false;
+    // Back can close the sheet mid-send; text typed after reopening it is a new, unsent message.
+    if (message.value === sent) {
+      message.value = '';
+      open.value = false;
+    }
     toast.add({ title: t('feedback.sent'), color: 'success', icon: 'i-lucide-check' });
   } catch (error) {
     failure.value = statusCodeOf(error) === 429 ? t('feedback.tooMany') : t('feedback.failed');
