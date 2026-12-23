@@ -35,27 +35,8 @@ const fewIssuesOnly = computed<boolean>({
 // Both filters are rows of toggle chips: always in view, one tap each, and a chip that is
 // on is filled. They look like the chips of RatingSegmentControl, but stay apart from its
 // joined segments, which choose only one value.
-//
-// Turning a chip on changes only its colours, never its size, so nothing beside or below it
-// moves: no check mark, and no bolder text. The fill reads as dark against light, not as a
-// hue. Forced colours (Windows High Contrast) replace the fill and drop the ring, which is a
-// box-shadow, so there a border keeps the chip's edge and the system's Highlight colours
-// show which chips are on. Those need forced-color-adjust: none, or the browser draws a
-// backplate in the page colour behind the text and hides HighlightText on it. That also stops
-// the browser choosing the focus ring's colour, so it is set to CanvasText there.
-//
-// Hover and press darken the fill a step, colour again, so a tap shows at once. Not in forced
-// colours, where they would paint over the Highlight of a chip that is on.
-const chip = [
-  // min-w-11: a one-digit chip is 44 px wide too, like every other thumb target.
-  'h-11 min-w-11 cursor-pointer rounded-full bg-default px-4 text-[15px] font-medium text-default ring ring-accented ring-inset transition-colors',
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-  'data-[state=on]:bg-primary data-[state=on]:text-inverted data-[state=on]:ring-0',
-  'not-forced-colors:hover:bg-elevated not-forced-colors:active:bg-accented',
-  'not-forced-colors:data-[state=on]:hover:bg-primary-800 not-forced-colors:data-[state=on]:active:bg-primary-900',
-  'forced-colors:border forced-colors:focus-visible:outline-[CanvasText]',
-  'forced-colors:data-[state=on]:bg-[Highlight] forced-colors:data-[state=on]:text-[HighlightText] forced-colors:data-[state=on]:forced-color-adjust-none',
-];
+// min-w-11: a one-digit chip is 44 px wide too, like every other thumb target.
+const chip = [...toggleClasses, 'h-11 min-w-11 rounded-full px-4 text-[15px]'];
 </script>
 
 <template>

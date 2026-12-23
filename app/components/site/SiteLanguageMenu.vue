@@ -8,19 +8,14 @@ import { plannedLanguages } from '#shared/utils/languages';
 const { locale, locales } = useI18n();
 const localePath = useLocalePath();
 const switchLocalePath = useSwitchLocalePath();
-const route = useRoute();
 
 const currentName = computed(() => locales.value.find(({ code }) => code === locale.value)?.name);
 
 // An unknown URL has no route, so there is no same page to switch to: the home page instead.
 const pathIn = (code: typeof locale.value): string => switchLocalePath(code) || localePath('/', code);
 
-// The header stays in place between pages, so without this the list would still cover the page
-// that Back leads to.
 const open: Ref<boolean> = shallowRef(false);
-watch(() => route.fullPath, () => {
-  open.value = false;
-});
+useCloseOnNavigation(open);
 </script>
 
 <template>

@@ -6,6 +6,7 @@ import { maxFeedbackLength } from '#shared/utils/feedback';
 // are cached for everyone, so it renders closed and the same for all, and talks to the server
 // only when sent. The canvas's second tab, "Soovita kohvi", is a link to that page.
 const open = defineModel<boolean>('open', { required: true });
+useCloseOnNavigation(open);
 
 const { t } = useI18n();
 const localePath = useLocalePath();
@@ -34,6 +35,10 @@ const send = async () => {
     toast.add({ title: t('feedback.sent'), color: 'success', icon: 'i-lucide-check' });
   } catch (error) {
     failure.value = statusCodeOf(error) === 429 ? t('feedback.tooMany') : t('feedback.failed');
+    // Back closes the sheet while the message is still on its way, and the error with it.
+    if (!open.value) {
+      toast.add({ title: failure.value, color: 'error', icon: 'i-lucide-circle-alert' });
+    }
   } finally {
     sending.value = false;
   }
@@ -55,7 +60,7 @@ const send = async () => {
       <div class="mb-4 flex rounded-md bg-elevated p-1">
         <span
           aria-current="true"
-          class="flex h-11 flex-1 items-center justify-center rounded-sm bg-default text-[15px] font-semibold text-highlighted shadow-xs"
+          class="flex h-11 flex-1 items-center justify-center rounded-sm bg-default text-[15px] font-semibold text-highlighted shadow-xs forced-colors:border"
         >
           {{ $t('feedback.open') }}
         </span>

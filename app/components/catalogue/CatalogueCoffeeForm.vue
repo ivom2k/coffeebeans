@@ -117,7 +117,7 @@ const roastHintId = useId();
         :options="statusOptions"
         :label="$t('catalogue.statusLabel')"
         :clearable="false"
-        class="max-w-md"
+        variant="chips"
       />
     </UFormField>
 

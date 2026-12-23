@@ -3,6 +3,7 @@
 // button opens it with its own ("Logi sisse, et hinnata") and the rating form as the way back.
 const props = defineProps<{ title?: string; redirect?: string }>();
 const open = defineModel<boolean>('open', { required: true });
+useCloseOnNavigation(open);
 
 const route = useRoute();
 // Back to this page afterwards unless told otherwise. The server accepts only a path on this site.

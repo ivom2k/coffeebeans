@@ -79,6 +79,8 @@
   --ui-text-highlighted: #1b1a1f;
   --ui-text-toned: #4a4f5c;
   --ui-text-muted: #5b6070;
+  /* Placeholders and field icons. Nuxt UI's own shade is 2.6:1 on white; this is 6.3:1. */
+  --ui-text-dimmed: var(--ui-text-muted);
   --ui-bg-muted: #f7f8fc;
   --ui-bg-elevated: #eceef3;
   --ui-border: #d3d7e3;
@@ -97,6 +99,20 @@
      field has a 44 px one of its own. */
   input[type='search']::-webkit-search-cancel-button {
     appearance: none;
+  }
+}
+
+/* Nuxt UI and our cards draw their edges with ring, a box-shadow, which Windows High Contrast
+   (forced colours) drops: fields, menus, sheets and cards had no edge at all. A real border
+   takes its place there, wider where ring-2 marks the selected or unread one. Outside any
+   layer, so it beats the border-0 of a field. */
+@media (forced-colors: active) {
+  .ring {
+    border: 1px solid;
+  }
+
+  .ring-2 {
+    border: 3px solid;
   }
 }
 

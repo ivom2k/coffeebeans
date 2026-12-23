@@ -54,8 +54,7 @@ const clear = () => {
       {{ $t('search.label') }}
     </label>
     <!-- Autocorrect off: brand names aren't dictionary words, and the search already
-         forgives typos. The placeholder is a hint, in text-muted (6.3:1) rather than Nuxt
-         UI's text-dimmed (2.6:1 on white). -->
+         forgives typos. -->
     <UInput
       :id="inputId"
       ref="field"
@@ -70,7 +69,7 @@ const clear = () => {
       :placeholder="$t('search.placeholder')"
       size="xl"
       class="w-full"
-      :ui="{ base: ['h-13 rounded-md ps-3.5 placeholder:text-muted', query ? 'pe-24' : 'pe-13'], trailing: 'gap-0 pe-1' }"
+      :ui="{ base: ['h-13 rounded-md ps-3.5', query ? 'pe-24' : 'pe-13'], trailing: 'gap-0 pe-1' }"
     >
       <template #trailing>
         <!-- 44 px, like the canvas: big enough to hit with a thumb. The focus ring sits
