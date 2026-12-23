@@ -44,6 +44,8 @@ import { gifImage, hugeClaimedPng, plainPhoto, sidewaysPhotoWithLocation, svgIma
 // it runs for every route, so what these tables guard against is an endpoint added later that
 // nobody listed: a test fails until it has a row.
 //
+// The error page block shows that a 404 arrives with its content, before any JavaScript runs.
+//
 // The absent routes block shows that routes a module serves only in development, such as the ones
 // that run Nitro's tasks, are not in the build.
 
@@ -1317,6 +1319,26 @@ describe('routes', async () => {
       // Assert: a bucket of its own, or a stated reason to have none, never the fallback.
       expect(rule).toBeDefined();
       expect(rule).not.toEqual({ bucket: buckets.unlisted, by: 'user' });
+    });
+  });
+
+  // Nuxt renders app/error.vue in a request of its own, where what a module's middleware prepared
+  // for the page may be missing. If the render throws, the visitor gets an empty body and a blank
+  // page until JavaScript runs.
+  describe('error page', () => {
+    it.each([
+      ['an address nothing serves', '/olematu-leht'],
+      ['a coffee that doesn\'t exist', '/kohv/olematu-kohv'],
+      ['a brand that doesn\'t exist', '/brand/olematu-brand'],
+    ])('Should_SendTheHeadingAndALinkHome_When_RequestingTheAddressOf %s', async (_case, path) => {
+      // Act
+      const response = await fetch(path, { headers: { accept: 'text/html' } });
+      const main = /<main[\s\S]*<\/main>/.exec(await response.text())?.[0] ?? '';
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(main).toMatch(/<h1[^>]*>\s*Lehte ei leitud\s*<\/h1>/);
+      expect(main).toMatch(/<a [^>]*href="\/"/);
     });
   });
 
