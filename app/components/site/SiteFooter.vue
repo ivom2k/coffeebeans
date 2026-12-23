@@ -19,7 +19,7 @@ const localePath = useLocalePath();
       />
       <UButton
         :to="localePath('/soovita')"
-        :label="$t('suggestion.title.COFFEE_BEAN')"
+        :label="$t('suggestion.open')"
         variant="link"
         class="px-0 py-3 text-[15px]"
       />

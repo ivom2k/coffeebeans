@@ -68,7 +68,8 @@ const send = async () => {
     v-model:open="open"
     :title="$t('feedback.title')"
   >
-    <!-- Looks like the canvas's two tabs; the second leads to the suggestion page. -->
+    <!-- Looks like the canvas's two tabs; the second leads to the suggestion page, which takes
+         machines too. The footer's full text doesn't fit half a phone's width. -->
     <div class="mb-4 flex rounded-md bg-elevated p-1">
       <span
         aria-current="true"
@@ -78,7 +79,8 @@ const send = async () => {
       </span>
       <UButton
         :to="localePath('/soovita')"
-        :label="$t('suggestion.title.COFFEE_BEAN')"
+        :label="$t('suggestion.openShort')"
+        :aria-label="$t('suggestion.open')"
         color="neutral"
         variant="ghost"
         class="h-11 flex-1 justify-center text-[15px] text-toned"

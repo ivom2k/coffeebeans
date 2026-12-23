@@ -354,6 +354,8 @@
     "failed": "Saatmine ebaõnnestus. Proovi uuesti."
   },
   "suggestion": {
+    "open": "Soovita kohvi või masinat",
+    "openShort": "Soovita",
     "title": {
       "COFFEE_BEAN": "Soovita kohvi",
       "MACHINE_MODEL": "Soovita masinat"
