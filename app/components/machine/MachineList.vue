@@ -6,6 +6,16 @@ import type { MyMachine } from '#shared/types/machine';
 const { machines, status } = useMyMachines();
 const adding: Ref<boolean> = shallowRef(false);
 const editing: Ref<MyMachine | null> = shallowRef(null);
+const heading = useTemplateRef('heading');
+
+// A removed machine takes the button that opened its sheet with it, and the last machine an
+// account may have takes "Lisa masin". Focus then goes to the list's heading.
+const focusList = async () => {
+  await nextTick();
+  if (document.activeElement === document.body) {
+    heading.value?.focus();
+  }
+};
 
 // The server refuses a machine over the limit (shared/utils/machine.ts); at the limit the
 // button gives way to the reason, so nobody picks a model only to be told no.
@@ -21,7 +31,9 @@ const atLimit = computed(() => !canAddMachine(machines.value.length));
     <div class="flex flex-col gap-1">
       <h2
         id="machines-heading"
-        class="text-xl font-bold text-highlighted"
+        ref="heading"
+        tabindex="-1"
+        class="text-xl font-bold text-highlighted outline-none"
       >
         {{ $t('machine.title') }}
       </h2>
@@ -91,13 +103,19 @@ const atLimit = computed(() => !canAddMachine(machines.value.length));
       {{ $t('suggestion.machineMissing') }}
       <NuxtLinkLocale
         :to="{ path: '/soovita', query: { tyyp: 'masin' } }"
-        class="inline-block py-2.5 font-semibold text-primary"
+        class="inline-block py-3 font-semibold text-primary"
       >
         {{ $t('suggestion.title.MACHINE_MODEL') }}
       </NuxtLinkLocale>
     </p>
 
-    <MachineAddDrawer v-model:open="adding" />
-    <MachineEditDrawer v-model:machine="editing" />
+    <MachineAddDrawer
+      v-model:open="adding"
+      @settled="focusList"
+    />
+    <MachineEditDrawer
+      v-model:machine="editing"
+      @settled="focusList"
+    />
   </section>
 </template>

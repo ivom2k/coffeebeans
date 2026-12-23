@@ -6,13 +6,15 @@ import { ToggleGroupItem, ToggleGroupRoot } from 'reka-ui';
 // default, so an untouched control never submits a value (decisions log §2).
 const props = withDefaults(defineProps<{
   options: readonly { value: T; label: string; ariaLabel?: string }[];
-  // The group's accessible name.
-  label: string;
+  // The group's accessible name: the id of the visible text that names it, or a label of its own
+  // where there is none.
+  labelledBy?: string;
+  label?: string;
   describedBy?: string;
   variant?: 'segments' | 'chips';
   // Off for a required answer: tapping the chosen option again then keeps it.
   clearable?: boolean;
-}>(), { describedBy: undefined, variant: 'segments', clearable: true });
+}>(), { labelledBy: undefined, label: undefined, describedBy: undefined, variant: 'segments', clearable: true });
 
 const model = defineModel<T | null>({ required: true });
 
@@ -33,6 +35,7 @@ const choose = (value: unknown) => {
   <ToggleGroupRoot
     type="single"
     :model-value="model"
+    :aria-labelledby="labelledBy"
     :aria-label="label"
     :aria-describedby="describedBy"
     :class="variant === 'segments' ? 'flex gap-1.5' : 'flex flex-wrap gap-2'"

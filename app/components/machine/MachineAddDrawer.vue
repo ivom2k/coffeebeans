@@ -6,10 +6,12 @@ import type { MachineModelRef, MyMachine } from '#shared/types/machine';
 // The only place the whole catalogue appears; the rating form offers just the user's own
 // machines (decisions log §3).
 const open = defineModel<boolean>('open', { required: true });
-const emit = defineEmits<{ added: [machine: MyMachine] }>();
+// `added` as soon as it is saved, `settled` once the sheet is gone as well and focus can move.
+const emit = defineEmits<{ added: [machine: MyMachine]; settled: [] }>();
 
 const { t } = useI18n();
 const toast = useToast();
+const { announce } = useOutcomeAnnouncer();
 const { add } = useMyMachineActions();
 
 const { data: catalogue, status, execute } = useFetch('/api/machines', {
@@ -18,17 +20,31 @@ const { data: catalogue, status, execute } = useFetch('/api/machines', {
   immediate: false,
   default: (): MachineModelRef[] => [],
 });
-// Loaded on the first open: most visits to the account page add no machine.
-watch(open, (isOpen) => {
-  if (isOpen && status.value === 'idle') {
-    execute();
-  }
-}, { immediate: true });
 
 const modelId: Ref<number | undefined> = shallowRef(undefined);
 const nickname: Ref<string> = shallowRef('');
 const searchTerm: Ref<string> = shallowRef('');
 const saving: Ref<boolean> = shallowRef(false);
+const missing: Ref<boolean> = shallowRef(false);
+const failure: Ref<string | null> = shallowRef(null);
+const pickerLabelId = useId();
+const pickerId = useId();
+const form = useTemplateRef('form');
+const sheet = useTemplateRef('sheet');
+
+watch(modelId, () => {
+  missing.value = false;
+});
+
+// Loaded on the first open, since most visits to the account page add no machine, and again on the
+// next one if that failed.
+watch(open, (isOpen) => {
+  missing.value = false;
+  failure.value = null;
+  if (isOpen && (status.value === 'idle' || status.value === 'error')) {
+    execute();
+  }
+}, { immediate: true });
 
 const selected = computed(() => catalogue.value.find(model => model.modelId === modelId.value));
 
@@ -54,22 +70,40 @@ const items = computed((): PickerItem[][] => {
 });
 
 const submit = async () => {
+  failure.value = null;
   if (modelId.value === undefined) {
+    missing.value = true;
+    await nextTick();
+    form.value?.querySelector('button')?.focus();
     return;
   }
+  const sent = { machineModelId: modelId.value, nickname: nickname.value };
   saving.value = true;
   try {
-    const machine = await add({ machineModelId: modelId.value, nickname: nickname.value });
+    const machine = await add(sent);
     emit('added', machine);
-    open.value = false;
-    modelId.value = undefined;
+    const outcome = t('machine.added', { name: `${machine.manufacturerName} ${machine.modelName}` });
     nickname.value = '';
-  } catch (failure) {
+    // Another machine picked meanwhile is a new, unsent one: it stays, and so does the sheet.
+    if (modelId.value !== sent.machineModelId) {
+      toast.add({ title: outcome, color: 'success', icon: 'i-lucide-check' });
+      return;
+    }
+    modelId.value = undefined;
+    open.value = false;
+    sheet.value?.whenClosed(() => {
+      emit('settled');
+      void announce(outcome);
+    });
+  } catch (error) {
     // A full account answers 409. "Try again" would be wrong there: only removing a machine helps.
-    const title = statusCodeOf(failure) === 409
+    failure.value = statusCodeOf(error) === 409
       ? t('machine.limitReached', maxMachinesPerAccount)
       : t('machine.saveFailed');
-    toast.add({ title, color: 'error', icon: 'i-lucide-circle-alert' });
+    // Closed while the machine was on its way: the sheet's own message is out of sight.
+    if (!open.value) {
+      toast.add({ title: failure.value, color: 'error', icon: 'i-lucide-circle-alert' });
+    }
   } finally {
     saving.value = false;
   }
@@ -77,68 +111,64 @@ const submit = async () => {
 </script>
 
 <template>
-  <UDrawer
+  <SiteSheet
+    ref="sheet"
     v-model:open="open"
     :title="$t('machine.add')"
     :description="$t('machine.addLead')"
-    :ui="{
-      content: 'mx-auto max-w-lg',
-      container: 'px-5 pt-3 pb-8',
-      title: 'text-2xl/tight font-bold',
-      description: 'mt-2 text-base/normal text-toned',
-    }"
   >
-    <template #body>
-      <form
-        class="flex flex-col gap-5"
-        @submit.prevent="submit"
-      >
-        <UFormField :label="$t('machine.model')">
-          <USelectMenu
-            v-model="modelId"
-            v-model:search-term="searchTerm"
-            :items="items"
-            value-key="value"
-            ignore-filter
-            :loading="status === 'pending'"
-            :placeholder="$t('machine.modelPlaceholder')"
-            :search-input="{ placeholder: $t('machine.search') }"
-            size="xl"
-            class="w-full"
-          >
-            <template
-              v-if="selected"
-              #default
-            >
-              {{ selected.manufacturerName }} {{ selected.modelName }}
-            </template>
-            <template #empty>
-              {{ status === 'error' ? $t('machine.catalogueFailed') : $t('machine.noMatch') }}
-            </template>
-          </USelectMenu>
-        </UFormField>
-        <UFormField
-          :label="$t('machine.nickname')"
-          :hint="$t('common.optional')"
-        >
-          <UInput
-            v-model="nickname"
-            maxlength="50"
-            :placeholder="$t('machine.nicknamePlaceholder')"
-            size="xl"
-            class="w-full"
-          />
-        </UFormField>
-        <UButton
-          type="submit"
-          :label="$t('machine.add')"
-          :loading="saving"
-          :disabled="modelId === undefined"
+    <form
+      ref="form"
+      class="flex flex-col gap-5"
+      novalidate
+      @submit.prevent="submit"
+    >
+      <UFormField :error="missing ? $t('machine.modelMissing') : undefined">
+        <template #label>
+          <span :id="pickerLabelId">{{ $t('machine.model') }}</span>
+        </template>
+        <!-- Named by its label and its own text: by the label alone, a screen reader would never
+             say which machine is chosen. -->
+        <USelectMenu
+          :id="pickerId"
+          v-model="modelId"
+          v-model:search-term="searchTerm"
+          :aria-labelledby="`${pickerLabelId} ${pickerId}`"
+          :items="items"
+          value-key="value"
+          ignore-filter
+          :loading="status === 'pending'"
+          :placeholder="$t('machine.modelPlaceholder')"
+          :search-input="{ placeholder: $t('machine.search'), ...codeInput }"
           size="xl"
-          block
-          class="h-13.5 text-[17px]"
-        />
-      </form>
-    </template>
-  </UDrawer>
+          class="h-13 w-full"
+        >
+          <template
+            v-if="selected"
+            #default
+          >
+            {{ selected.manufacturerName }} {{ selected.modelName }}
+          </template>
+          <template #empty>
+            {{ status === 'error' ? $t('machine.catalogueFailed') : $t('machine.noMatch') }}
+          </template>
+        </USelectMenu>
+      </UFormField>
+      <MachineNicknameField
+        v-model="nickname"
+        :readonly="saving"
+      />
+      <p
+        v-if="failure"
+        role="alert"
+        class="text-sm text-error"
+      >
+        {{ failure }}
+      </p>
+      <SiteSubmitButton
+        :label="$t('machine.add')"
+        :sending="saving"
+      />
+    </form>
+  </SiteSheet>
 </template>

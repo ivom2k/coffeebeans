@@ -6,11 +6,12 @@ import type { Ref } from 'vue';
 // camera button shows only where the main pointer is a finger (pointer-coarse). HEIC is left out
 // of `accept` (decisions log §6); the photo is made ready here before it is shown and sent.
 const photo = defineModel<File | null>({ required: true });
-const emit = defineEmits<{ failure: [message: string | null] }>();
+// A chosen photo takes a moment to resize; the form waits for it instead of sending without it.
+const preparing = defineModel<boolean>('preparing', { required: true });
 
-const { t } = useI18n();
 const chosen: Ref<File | null> = shallowRef(null);
-const preparing: Ref<boolean> = shallowRef(false);
+const tooLarge: Ref<boolean> = shallowRef(false);
+const root = useTemplateRef('root');
 const accept = 'image/jpeg,image/png,image/webp';
 
 watch(chosen, async (file) => {
@@ -19,14 +20,24 @@ watch(chosen, async (file) => {
   }
   chosen.value = null;
   preparing.value = true;
-  emit('failure', null);
+  tooLarge.value = false;
   const prepared = await preparePhoto(file);
   preparing.value = false;
   if (prepared.kind === 'tooLarge') {
-    emit('failure', t('suggestion.photoTooLarge'));
+    tooLarge.value = true;
     return;
   }
   photo.value = prepared.file;
+});
+
+// The preview takes the place of the buttons and gives it back, and whichever button had focus goes
+// with the swap. Focus moves on to the last button there now ("Eemalda foto" or "Vali pilt", both
+// always visible), unless the user is already in another field.
+watch([photo, preparing], async () => {
+  await nextTick();
+  if (!preparing.value && document.activeElement === document.body) {
+    root.value?.querySelector<HTMLElement>('div:last-of-type > button')?.focus();
+  }
 });
 
 // The preview is the prepared copy, so the user sees what is sent. Its URL is released whenever
@@ -38,6 +49,8 @@ watch(previewUrl, (_url, previous) => {
   }
 });
 onBeforeUnmount(() => {
+  // Switched to the machine form mid-resize: nothing is left to wait for.
+  preparing.value = false;
   if (previewUrl.value) {
     URL.revokeObjectURL(previewUrl.value);
   }
@@ -45,7 +58,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div
+    ref="root"
+    class="flex flex-col gap-2"
+  >
     <span
       id="suggestion-photo-label"
       class="font-semibold text-highlighted"
@@ -75,6 +91,7 @@ onBeforeUnmount(() => {
       v-else
       role="group"
       aria-labelledby="suggestion-photo-label"
+      aria-describedby="suggestion-photo-hint"
       class="flex flex-col gap-2"
     >
       <UFileUpload
@@ -119,8 +136,18 @@ onBeforeUnmount(() => {
       </UFileUpload>
     </div>
 
-    <p class="text-sm/normal text-muted">
+    <p
+      id="suggestion-photo-hint"
+      class="text-sm/normal text-muted"
+    >
       {{ $t('suggestion.photoPrivacy') }}
+    </p>
+    <p
+      v-if="tooLarge"
+      role="alert"
+      class="text-sm text-error"
+    >
+      {{ $t('suggestion.photoTooLarge') }}
     </p>
   </div>
 </template>

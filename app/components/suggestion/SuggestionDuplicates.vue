@@ -13,6 +13,18 @@ const shown = 3;
 const debounceMs = 300;
 const matches: Ref<readonly CoffeeListItem[]> = shallowRef([]);
 
+const { t } = useI18n();
+const { announce } = useOutcomeAnnouncer();
+const titleId = useId();
+
+// A screen reader hears how many were found, once for each new set. As a live region the block
+// itself would be read out whole, link by link, after every pause in typing.
+watch(() => matches.value.map(coffee => coffee.slug).join(' '), (slugs) => {
+  if (slugs !== '') {
+    void announce(t('suggestion.duplicatesFound', matches.value.length));
+  }
+});
+
 const matchesOf = (result: SearchResponse): CoffeeListItem[] => {
   if (result.kind === 'text') {
     return result.coffees.slice(0, shown);
@@ -47,28 +59,31 @@ watch(() => props.query.trim().slice(0, 100), (q, _previous, onCleanup) => {
 </script>
 
 <template>
-  <div
-    role="region"
-    aria-live="polite"
-    :aria-label="$t('suggestion.duplicatesTitle')"
+  <section
+    v-if="matches.length > 0"
+    :aria-labelledby="titleId"
+    class="flex flex-col gap-2.5 rounded-lg bg-warning-50 p-3.5 forced-colors:border"
   >
-    <div
-      v-if="matches.length > 0"
-      class="flex flex-col gap-2.5 rounded-lg bg-warning-50 p-3.5"
-    >
-      <span class="text-[15px] font-semibold text-warning">{{ $t('suggestion.duplicatesTitle') }}</span>
-      <NuxtLinkLocale
+    <span
+      :id="titleId"
+      class="text-[15px] font-semibold text-warning"
+    >{{ $t('suggestion.duplicatesTitle') }}</span>
+    <ul class="flex flex-col gap-2.5">
+      <li
         v-for="coffee in matches"
         :key="coffee.slug"
-        :to="`/kohv/${coffee.slug}`"
-        class="flex items-center justify-between gap-3 rounded-md bg-default p-3 text-default"
       >
-        <span class="flex min-w-0 flex-col gap-0.5">
-          <span class="text-[13px] text-muted">{{ coffee.brandName }}</span>
-          <span class="font-semibold wrap-anywhere">{{ coffee.name }}</span>
-        </span>
-        <span class="shrink-0 text-sm font-semibold text-primary">{{ $t('suggestion.duplicateOpen') }}</span>
-      </NuxtLinkLocale>
-    </div>
-  </div>
+        <NuxtLinkLocale
+          :to="`/kohv/${coffee.slug}`"
+          class="flex items-center justify-between gap-3 rounded-md bg-default p-3 text-default"
+        >
+          <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="text-[13px] text-muted">{{ coffee.brandName }}</span>
+            <span class="font-semibold wrap-anywhere">{{ coffee.name }}</span>
+          </span>
+          <span class="shrink-0 text-sm font-semibold text-primary">{{ $t('suggestion.duplicateOpen') }}</span>
+        </NuxtLinkLocale>
+      </li>
+    </ul>
+  </section>
 </template>

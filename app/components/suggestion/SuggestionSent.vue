@@ -1,6 +1,12 @@
 <script setup lang="ts">
 // The confirmation from the UI canvas: a state of the suggestion page, not a page of its own.
 const localePath = useLocalePath();
+const heading = useTemplateRef('heading');
+
+// The form went away with the button that sent it, so focus starts again from the news.
+onMounted(() => {
+  heading.value?.focus();
+});
 </script>
 
 <template>
@@ -11,7 +17,11 @@ const localePath = useLocalePath();
         class="size-11 text-success"
       />
     </span>
-    <h1 class="mt-2 text-center text-[26px] leading-tight font-bold text-highlighted">
+    <h1
+      ref="heading"
+      tabindex="-1"
+      class="mt-2 text-center text-[26px] leading-tight font-bold text-highlighted outline-none"
+    >
       {{ $t('suggestion.sentTitle') }}
     </h1>
     <p class="text-center text-base/normal text-toned">

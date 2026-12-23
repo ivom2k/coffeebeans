@@ -13,7 +13,7 @@ const type: Ref<SuggestionType> = shallowRef(route.query.tyyp === 'masin' ? 'MAC
 const sent: Ref<boolean> = shallowRef(false);
 const sheetOpen: Ref<boolean> = shallowRef(false);
 
-useSeoMeta({ title: () => t(`suggestion.title.${type.value}`) });
+useSeoMeta({ title: () => (sent.value ? t('suggestion.sentTitle') : t(`suggestion.title.${type.value}`)) });
 useRobotsRule(false);
 </script>
 

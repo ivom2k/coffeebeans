@@ -11,7 +11,8 @@
   "common": {
     "backToRanking": "Pingerida",
     "optional": "valikuline",
-    "clear": "Tühjenda"
+    "clear": "Tühjenda",
+    "toast": "Teade:"
   },
   "auth": {
     "signIn": "Logi sisse",
@@ -38,6 +39,7 @@
     "addLead": "Vali masin, millega kohvi teed. Hindamisel saad valida oma masinate seast.",
     "model": "Masin",
     "modelPlaceholder": "Vali masin",
+    "modelMissing": "Vali masin.",
     "search": "Otsi tootja või mudeli järgi",
     "noMatch": "Sellist masinat nimekirjas pole.",
     "catalogueFailed": "Masinate nimekirja laadimine ebaõnnestus.",
@@ -45,6 +47,9 @@
     "nicknamePlaceholder": "Nt Kodu või Töö",
     "save": "Salvesta",
     "remove": "Eemalda masin",
+    "added": "{name} on lisatud.",
+    "saved": "{name} on salvestatud.",
+    "removed": "{name} on eemaldatud.",
     "saveFailed": "Salvestamine ebaõnnestus. Proovi uuesti.",
     "limitReached": "Ühel kontol saab olla kuni {count} masin. Uue lisamiseks eemalda olemasolev. | Ühel kontol saab olla kuni {count} masinat. Uue lisamiseks eemalda mõni olemasolev."
   },
@@ -62,7 +67,6 @@
     "close": "Sulge",
     "score": "Sinu hinne",
     "required": "kohustuslik",
-    "scoreGroup": "Sinu hinne 1 kuni 5",
     "scoreLow": "ei meeldinud",
     "scoreHigh": "suurepärane",
     "scoreMissing": "Vali hinne.",
@@ -341,6 +345,7 @@
     "title": "Märkasid viga või on idee?",
     "message": "Sinu sõnum",
     "placeholder": "Nt kohvi lehel on vale röstiaste",
+    "missing": "Kirjuta sõnum.",
     "noAccount": "Kontot pole vaja",
     "count": "{count} / {max}",
     "send": "Saada",
@@ -367,6 +372,7 @@
     "name": "Nimi pakil",
     "namePlaceholder": "Nt Valtorre Crema Scura",
     "duplicatesTitle": "Võib-olla on see juba kataloogis",
+    "duplicatesFound": "Võib-olla on see juba kataloogis: {count} kohv | Võib-olla on see juba kataloogis: {count} kohvi",
     "duplicateOpen": "See on see →",
     "link": "Link tootelehele",
     "linkInvalid": "Sisesta terve link, mis algab https:// või http://.",
@@ -379,8 +385,10 @@
     "photoTooLarge": "Pilt on liiga suur. Vali väiksem pilt.",
     "manufacturer": "Tootja",
     "manufacturerPlaceholder": "Nt Jura",
+    "manufacturerMissing": "Kirjuta masina tootja.",
     "model": "Mudel",
     "modelPlaceholder": "Nt E8",
+    "modelMissing": "Kirjuta masina mudel.",
     "kind": "Masina tüüp",
     "send": "Saada ettepanek",
     "needsSomething": "Täida vähemalt üks: nimi, link või foto.",

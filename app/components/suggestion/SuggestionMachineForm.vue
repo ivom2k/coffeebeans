@@ -135,9 +135,6 @@ watch(() => props.conflict, async (value) => {
     form.value?.querySelector<HTMLElement>(`[data-field="${field}"] input`)?.focus();
   }
 });
-
-// Names and codes, not prose: no autocorrect or capitalisation (forms guide).
-const codeInput = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'none', spellcheck: 'false' } as const;
 </script>
 
 <template>

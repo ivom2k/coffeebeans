@@ -8,7 +8,7 @@ import {
 // The rating form from the UI canvas. Rendered once the user's machines and any earlier
 // rating have loaded, so its state starts from them. `machines` follows the loaded list, so
 // a machine added from the form appears in the select.
-const props = defineProps<{ initial: MyRating | null; machines: readonly MyMachine[]; saving: boolean }>();
+const props = defineProps<{ initial: MyRating | null; machines: readonly MyMachine[]; saving: boolean; failure: string | null }>();
 const emit = defineEmits<{ submit: [input: RatingInput] }>();
 
 const { t } = useI18n();
@@ -75,15 +75,23 @@ const perception: Ref<Perception> = ref({
 const privateNote: Ref<string> = shallowRef(props.initial?.privateNote ?? '');
 const detailsOpen: Ref<boolean> = shallowRef(Object.values(perception.value).some(value => value !== null));
 const addingMachine: Ref<boolean> = shallowRef(false);
-const submitted: Ref<boolean> = shallowRef(false);
+// What the last press of "Salvesta" found missing. Shown until the user answers.
+const scoreMissing: Ref<boolean> = shallowRef(false);
+const issuesMissing: Ref<boolean> = shallowRef(false);
 
 const selectedModel = computed(() => machineChoices.value.find(choice => choice.value === machineChoice.value)?.model ?? null);
 
 // "Jah, oli" with nothing ticked would be sent as [], which means "no issues". OTHER exists
 // for a problem that isn't listed.
 const issuesIncomplete = computed(() => selectedModel.value !== null && issueAnswer.value === 'yes' && issues.value.length === 0);
-const scoreError = computed(() => (submitted.value && score.value === null ? t('rating.scoreMissing') : undefined));
-const issuesError = computed(() => (submitted.value && issuesIncomplete.value ? t('rating.issuesMissing') : undefined));
+watch(score, () => {
+  scoreMissing.value = false;
+});
+watch([issueAnswer, issues, machineChoice], () => {
+  issuesMissing.value = false;
+});
+const scoreError = computed(() => (scoreMissing.value ? t('rating.scoreMissing') : undefined));
+const issuesError = computed(() => (issuesMissing.value ? t('rating.issuesMissing') : undefined));
 
 // Without a machine the issue question isn't shown, and the server refuses an answer to it.
 const machineIssues = (): MachineIssueCode[] | null => {
@@ -96,14 +104,22 @@ const machineIssues = (): MachineIssueCode[] | null => {
 const scoreSection = useTemplateRef('scoreSection');
 const issuesSection = useTemplateRef('issuesSection');
 
+// Focus goes to the first control that needs an answer, with its question in view above it.
+const bringTo = async (section: HTMLElement | null, control: string) => {
+  await nextTick();
+  section?.querySelector<HTMLElement>(control)?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: 'center' });
+};
+
 const submit = () => {
-  submitted.value = true;
+  scoreMissing.value = score.value === null;
+  issuesMissing.value = issuesIncomplete.value;
   if (score.value === null) {
-    scoreSection.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    void bringTo(scoreSection.value, 'button');
     return;
   }
   if (issuesIncomplete.value) {
-    issuesSection.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    void bringTo(issuesSection.value, '[role="checkbox"]');
     return;
   }
   emit('submit', {
@@ -116,7 +132,10 @@ const submit = () => {
   });
 };
 
+const scoreLabelId = useId();
 const scorePolesId = useId();
+const scoreErrorId = useId();
+const surfaceLabelId = useId();
 </script>
 
 <template>
@@ -129,14 +148,17 @@ const scorePolesId = useId();
       ref="scoreSection"
       class="flex flex-col gap-2.5"
     >
-      <p class="text-[17px] font-bold text-highlighted">
+      <p
+        :id="scoreLabelId"
+        class="text-[17px] font-bold text-highlighted"
+      >
         {{ $t('rating.score') }} <span class="font-normal text-muted">({{ $t('rating.required') }})</span>
       </p>
       <RatingSegmentControl
         v-model="score"
         :options="scoreOptions"
-        :label="$t('rating.scoreGroup')"
-        :described-by="scorePolesId"
+        :labelled-by="scoreLabelId"
+        :described-by="scoreError ? `${scoreErrorId} ${scorePolesId}` : scorePolesId"
         :clearable="false"
       />
       <p
@@ -146,8 +168,10 @@ const scorePolesId = useId();
         <span><span class="sr-only">1: </span>{{ $t('rating.scoreLow') }}</span>
         <span class="text-right"><span class="sr-only">5: </span>{{ $t('rating.scoreHigh') }}</span>
       </p>
+      <!-- An alert as well as the group's description: not every screen reader reads a group's. -->
       <p
         v-if="scoreError"
+        :id="scoreErrorId"
         role="alert"
         class="text-sm text-error"
       >
@@ -156,13 +180,16 @@ const scorePolesId = useId();
     </div>
 
     <div class="flex flex-col gap-2.5">
-      <p class="text-[17px] font-bold text-highlighted">
+      <p
+        :id="surfaceLabelId"
+        class="text-[17px] font-bold text-highlighted"
+      >
         {{ $t('rating.beanSurface') }}
       </p>
       <RatingSegmentControl
         v-model="beanSurface"
         :options="surfaceOptions"
-        :label="$t('rating.beanSurface')"
+        :labelled-by="surfaceLabelId"
         variant="chips"
       />
     </div>
@@ -185,7 +212,7 @@ const scorePolesId = useId();
         <UButton
           :label="$t('machine.add')"
           variant="link"
-          class="inline-flex px-0 py-2 text-sm font-semibold"
+          class="inline-flex min-h-11 px-0 text-sm font-semibold"
           @click="addingMachine = true"
         />
       </p>
@@ -235,41 +262,46 @@ const scorePolesId = useId();
       </template>
     </UCollapsible>
 
-    <div class="flex flex-col gap-2">
-      <UFormField
-        :label="$t('rating.note')"
-        :hint="$t('common.optional')"
-        :ui="{ label: 'text-[17px] font-bold text-highlighted' }"
-      >
-        <UTextarea
-          v-model="privateNote"
-          :rows="4"
-          maxlength="500"
-          :placeholder="$t('rating.notePlaceholder')"
-          size="xl"
-          autoresize
-          class="w-full"
-        />
-      </UFormField>
-      <p class="flex justify-between gap-3 text-sm text-muted">
-        <span class="flex items-center gap-1.5">
-          <UIcon
-            name="i-lucide-lock"
-            class="size-4 shrink-0"
-          />
-          {{ $t('rating.notePrivate') }}
+    <UFormField
+      :label="$t('rating.note')"
+      :hint="$t('common.optional')"
+      :help="$t('rating.notePrivate')"
+      name="privateNote"
+      :ui="{ label: 'text-[17px] font-bold text-highlighted' }"
+    >
+      <UTextarea
+        v-model="privateNote"
+        :rows="4"
+        maxlength="500"
+        :placeholder="$t('rating.notePlaceholder')"
+        size="xl"
+        autoresize
+        class="w-full"
+      />
+      <template #help="{ help }">
+        <span class="flex justify-between gap-3">
+          <span class="flex items-center gap-1.5">
+            <UIcon
+              name="i-lucide-lock"
+              class="size-4 shrink-0"
+            />
+            {{ help }}
+          </span>
+          <span>{{ $t('rating.noteCount', { count: privateNote.length }) }}</span>
         </span>
-        <span>{{ $t('rating.noteCount', { count: privateNote.length }) }}</span>
-      </p>
-    </div>
+      </template>
+    </UFormField>
 
-    <UButton
-      type="submit"
+    <p
+      v-if="failure"
+      role="alert"
+      class="text-sm text-error"
+    >
+      {{ failure }}
+    </p>
+    <SiteSubmitButton
       :label="$t('rating.save')"
-      :loading="saving"
-      size="xl"
-      block
-      class="h-14 text-[17px]"
+      :sending="saving"
     />
   </form>
 </template>

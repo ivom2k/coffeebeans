@@ -4,15 +4,29 @@
 const props = defineProps<{ label: string; low: string; high: string }>();
 const value = defineModel<number | null>({ required: true });
 
+const labelId = useId();
 const polesId = useId();
+const root = useTemplateRef('root');
 const options = computed(() =>
   [1, 2, 3, 4, 5].map(level => ({ value: level, label: String(level), ariaLabel: `${props.label} ${level}` })));
+
+// The clear button goes away once there is nothing to clear, so focus moves to the segments.
+const clear = () => {
+  value.value = null;
+  root.value?.querySelector<HTMLElement>('[role="group"] button')?.focus();
+};
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div
+    ref="root"
+    class="flex flex-col gap-2"
+  >
     <div class="flex min-h-11 items-center justify-between gap-3">
-      <span class="font-bold text-highlighted">{{ label }}</span>
+      <span
+        :id="labelId"
+        class="font-bold text-highlighted"
+      >{{ label }}</span>
       <span class="flex items-center gap-2">
         <span class="text-sm text-muted">{{ value === null ? $t('rating.unanswered') : $t('rating.chosen', { value }) }}</span>
         <UButton
@@ -22,14 +36,14 @@ const options = computed(() =>
           variant="link"
           size="lg"
           class="h-11 px-1 text-[15px] font-semibold"
-          @click="value = null"
+          @click="clear"
         />
       </span>
     </div>
     <RatingSegmentControl
       v-model="value"
       :options="options"
-      :label="label"
+      :labelled-by="labelId"
       :described-by="polesId"
     />
     <p
