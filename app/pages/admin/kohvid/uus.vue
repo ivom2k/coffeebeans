@@ -108,10 +108,12 @@ const back = computed(() => (suggestionId === null
       </p>
       <div
         v-else
-        class="flex flex-col gap-5 xl:grid xl:grid-cols-[17rem_minmax(0,1fr)] xl:items-start"
+        class="flex flex-col gap-5"
+        :class="{ 'xl:grid xl:grid-cols-[17rem_minmax(0,1fr)] xl:items-start': suggestion }"
       >
         <!-- First in the reading order, and to the left of the form from xl up, where it stays in
-             view while the barcode is typed into a package. -->
+             view while the barcode is typed into a package. Without it there is no grid: the form
+             would take its narrow column. -->
         <aside
           v-if="suggestion"
           aria-labelledby="suggestion-aside-title"
