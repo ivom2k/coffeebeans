@@ -28,7 +28,7 @@ watch(error, (failure) => {
 
 type Panel = 'approveMachine' | 'duplicate' | 'reject';
 const open: Ref<Panel | null> = shallowRef(null);
-const duplicateOf: Ref<number | null> = shallowRef(null);
+const duplicateOf: Ref<number | undefined> = shallowRef(undefined);
 const saving: Ref<boolean> = shallowRef(false);
 const machineConflict: Ref<MachineCatalogueConflict | null> = shallowRef(null);
 
@@ -43,19 +43,37 @@ watch(heading, (element) => {
 
 const title = computed(() => (suggestion.value ? queuedTitle(suggestion.value) ?? t('suggestion.photoOnly') : ''));
 
+// A save that failed says so in the form it was sent from, until the next try.
+const failed: Ref<boolean> = shallowRef(false);
+let left = false;
+onBeforeUnmount(() => {
+  left = true;
+});
+
+const show = (panel: Panel | null) => {
+  open.value = panel;
+  failed.value = false;
+  machineConflict.value = null;
+};
 const toggle = (panel: Panel) => {
-  open.value = open.value === panel ? null : panel;
+  show(open.value === panel ? null : panel);
 };
 
 // "Vali see" in the similar list opens "Juba olemas" with that record chosen.
-const chooseSimilar = (recordId: number) => {
+const duplicateForm = useTemplateRef('duplicateForm');
+const chooseSimilar = async (recordId: number) => {
   duplicateOf.value = recordId;
-  open.value = 'duplicate';
+  if (open.value !== 'duplicate') {
+    show('duplicate');
+  }
+  await nextTick();
+  duplicateForm.value?.focusPicker();
 };
 
 // One place for every outcome's answer: done, already done elsewhere, explained on the form, or a
-// failure to retry.
+// failure to retry. A toast says that one only if the form is gone by then.
 const decide = async (action: () => Promise<void>, done: string, explain?: (failure: unknown) => boolean) => {
+  const sentFrom = open.value;
   saving.value = true;
   try {
     await action();
@@ -65,8 +83,10 @@ const decide = async (action: () => Promise<void>, done: string, explain?: (fail
     if (failureReasonOf(failure) === 'alreadyReviewed') {
       toast.add({ title: t('suggestionQueue.alreadyReviewed'), color: 'warning', icon: 'i-lucide-info' });
       emit('settled', props.id);
-    } else if (!explain?.(failure)) {
+    } else if (left || open.value !== sentFrom) {
       toast.add({ title: t('suggestionQueue.failed'), color: 'error', icon: 'i-lucide-circle-alert' });
+    } else if (!explain?.(failure)) {
+      failed.value = true;
     }
   } finally {
     saving.value = false;
@@ -227,20 +247,27 @@ const approveMachine = (input: MachineCatalogueInput) => {
             :details="suggestion.details"
             :saving="saving"
             :conflict="machineConflict"
+            :failed="failed"
+            @attempt="failed = false"
             @submit="approveMachine"
           />
           <SuggestionDuplicateForm
             v-else-if="open === 'duplicate'"
+            ref="duplicateForm"
+            v-model="duplicateOf"
             :type="suggestion.type"
             :has-photo="suggestion.hasPhoto"
-            :initial-id="duplicateOf"
             :saving="saving"
+            :failed="failed"
+            @attempt="failed = false"
             @submit="markDuplicate"
           />
           <SuggestionRejectForm
             v-else-if="open === 'reject'"
             :type="suggestion.type"
             :saving="saving"
+            :failed="failed"
+            @attempt="failed = false"
             @submit="reject"
           />
         </div>

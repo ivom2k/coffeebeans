@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gtinStatus, packageGtinStatuses, toGtin14, toPrintedGtin } from './gtin';
+import { gtinOwnerOf, gtinStatus, packageGtinStatuses, toGtin14, toPrintedGtin } from './gtin';
 
 // Codes from GS1's 200-299 in-store range, as in the seed, so no real product's code is used.
 describe('toGtin14', () => {
@@ -142,5 +142,26 @@ describe('packageGtinStatuses', () => {
 
     // Assert: a missing code is allowed on every row; it isn't a shared one.
     expect(statuses).toEqual(['EMPTY', 'EMPTY']);
+  });
+});
+
+describe('gtinOwnerOf', () => {
+  // As the server sends it: the printed form, not the stored one.
+  const owners = [{ gtin: '2001234500012', coffeeName: 'Crema Dolce' }];
+
+  it.each(['2001234500012', '2 001234 500012', '02001234500012'])('Should_FindTheOwner_When_TheCodeIsTypedInAnyForm (%s)', (input) => {
+    // Act
+    const owner = gtinOwnerOf(input, owners);
+
+    // Assert
+    expect(owner?.coffeeName).toBe('Crema Dolce');
+  });
+
+  it.each(['', '200123450001', '200123450007'])('Should_FindNoOwner_When_TheCodeIsAnother (%j)', (input) => {
+    // Act
+    const owner = gtinOwnerOf(input, owners);
+
+    // Assert
+    expect(owner).toBeUndefined();
   });
 });

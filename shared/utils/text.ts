@@ -22,3 +22,7 @@ export const cleanText = (value: string, options: TextOptions): CleanedText => {
   const text = (options.multiline ? value.replace(/\r\n?/g, '\n') : value).trim();
   return [...text].every(character => isAllowed(character, options)) ? { ok: true, text } : { ok: false };
 };
+
+// A name on one line. Pasted from a table or a PDF, it can bring a tab or a line break along, which
+// the API refuses without saying which character it was.
+export const toSingleLine = (value: string): string => value.trim().replace(/\s+/g, ' ');

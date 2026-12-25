@@ -49,7 +49,7 @@ describe('toSlug', () => {
 describe('suggestedSlug', () => {
   it('Should_FollowBrandAndName_When_NotEditedByHand', () => {
     // Act
-    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: 'vallozzi-crema', editedByHand: false });
+    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: 'vallozzi-crema', editedByHand: false, maxLength: 200 });
 
     // Assert
     expect(slug).toBe('vallozzi-crema-dolce');
@@ -57,7 +57,7 @@ describe('suggestedSlug', () => {
 
   it('Should_KeepTheTypedSlug_When_EditedByHand', () => {
     // Act
-    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: 'crema', editedByHand: true });
+    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: 'crema', editedByHand: true, maxLength: 200 });
 
     // Assert
     expect(slug).toBe('crema');
@@ -65,7 +65,7 @@ describe('suggestedSlug', () => {
 
   it('Should_FollowAgain_When_TheHandEditedSlugIsEmptied', () => {
     // Act
-    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: '', editedByHand: true });
+    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: '', editedByHand: true, maxLength: 200 });
 
     // Assert
     expect(slug).toBe('vallozzi-crema-dolce');
@@ -73,9 +73,17 @@ describe('suggestedSlug', () => {
 
   it('Should_UseTheNameAlone_When_NoBrandIsChosenYet', () => {
     // Act
-    const slug = suggestedSlug({ brandSlug: null, name: 'Crema Dolce', current: '', editedByHand: false });
+    const slug = suggestedSlug({ brandSlug: null, name: 'Crema Dolce', current: '', editedByHand: false, maxLength: 200 });
 
     // Assert
     expect(slug).toBe('crema-dolce');
+  });
+
+  it('Should_CutTheSlugToTheColumn_When_BrandAndNameAreLong', () => {
+    // Act: cut right after a hyphen, which a slug can't end with.
+    const slug = suggestedSlug({ brandSlug: 'vallozzi', name: 'Crema Dolce', current: '', editedByHand: false, maxLength: 15 });
+
+    // Assert
+    expect(slug).toBe('vallozzi-crema');
   });
 });

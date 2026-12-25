@@ -26,6 +26,17 @@ const shown = computed(() => {
     && words.every(word => contains(`${coffee.brandName} ${coffee.name}`, word)));
 });
 
+// The list changes out of sight of a screen reader, so its new size is announced, once the admin
+// has stopped typing.
+const { announce } = useOutcomeAnnouncer();
+watch([search, statusFilter], (_filters, _previous, onCleanup) => {
+  const timer = setTimeout(() => {
+    void announce(shown.value.length > 0 ? t('search.coffeeCount', shown.value.length) : t('catalogue.noMatch'));
+  }, 700);
+  onCleanup(() => clearTimeout(timer));
+});
+
+const statusLabelId = useId();
 const statusOptions = computed(() => coffeeStatuses.map(value => ({ value, label: t(`catalogue.status.${value}`) })));
 const badgeColor: Readonly<Record<CoffeeStatus, 'neutral' | 'success' | 'warning'>> = {
   DRAFT: 'neutral',
@@ -54,21 +65,39 @@ const badgeColor: Readonly<Record<CoffeeStatus, 'neutral' | 'success' | 'warning
       :error="error"
     >
       <div class="flex flex-col gap-4">
-        <UInput
-          v-model="search"
-          type="search"
-          icon="i-lucide-search"
-          :placeholder="$t('catalogue.search')"
-          :aria-label="$t('catalogue.search')"
-          size="xl"
-          class="w-full max-w-md"
-        />
-        <RatingSegmentControl
-          v-model="statusFilter"
-          :options="statusOptions"
-          :label="$t('catalogue.statusFilter')"
-          variant="chips"
-        />
+        <div
+          role="search"
+          class="flex flex-col gap-4"
+        >
+          <UFormField
+            :label="$t('catalogue.search')"
+            name="q"
+            class="max-w-md"
+          >
+            <UInput
+              v-model="search"
+              type="search"
+              icon="i-lucide-search"
+              v-bind="codeInput"
+              enterkeyhint="search"
+              size="xl"
+              class="w-full"
+              :ui="{ base: 'min-h-11' }"
+            />
+          </UFormField>
+          <div class="flex flex-col gap-1.5">
+            <span
+              :id="statusLabelId"
+              class="text-sm font-medium text-default"
+            >{{ $t('catalogue.statusFilter') }}</span>
+            <RatingSegmentControl
+              v-model="statusFilter"
+              :options="statusOptions"
+              :labelled-by="statusLabelId"
+              variant="chips"
+            />
+          </div>
+        </div>
 
         <p
           v-if="coffees.length === 0"

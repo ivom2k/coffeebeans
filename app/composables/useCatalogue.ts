@@ -1,5 +1,5 @@
 import type {
-  BrandInput, BrandOption, CatalogueCoffeeRow, CoffeeConflict, CoffeeEditorInput, CoffeeForEditing,
+  BrandInput, BrandOption, CatalogueCoffeeRow, CoffeeConflict, CoffeeEditorInput, CoffeeForEditing, GtinOwner,
 } from '#shared/types/catalogue';
 
 // The admin catalogue, fetched in the browser only: the admin pages render client-side, and every
@@ -136,10 +136,13 @@ export const coffeeConflictOf = (error: unknown): CoffeeConflict | null => {
     return null;
   }
   if (reason === 'gtinTaken') {
-    return { reason, gtins: Array.isArray(data.gtins) ? data.gtins.filter(isGtinOwner) : [] };
+    // No owner when the other coffee dropped the code in the meantime: nothing to point at, so the
+    // page says to try again.
+    const gtins = Array.isArray(data.gtins) ? data.gtins.filter(isGtinOwner) : [];
+    return gtins.length > 0 ? { reason, gtins } : null;
   }
   return isPlainReason(reason) ? { reason } : null;
 };
 
-const isGtinOwner = (value: unknown): value is { gtin: string; coffeeName: string } =>
+const isGtinOwner = (value: unknown): value is GtinOwner =>
   isRecord(value) && typeof value.gtin === 'string' && typeof value.coffeeName === 'string';

@@ -2,11 +2,11 @@ import { z } from 'zod';
 import {
   coffeeStatuses, speciesCodes, type BrandInput, type CoffeeEditorInput,
 } from '../../../shared/types/catalogue.ts';
-import { speciesShare } from '../../../shared/utils/catalogue.ts';
+import { maxPackages, maxPackageSizeG, speciesShare } from '../../../shared/utils/catalogue.ts';
 import { countryCodes } from '../../../shared/utils/countries.ts';
 import { toGtin14 } from '../../../shared/utils/gtin.ts';
 import { originCodes } from '../../../shared/utils/origins.ts';
-import { slugPattern } from '../../../shared/utils/slug.ts';
+import { maxSlugLength, slugPattern } from '../../../shared/utils/slug.ts';
 import { textSchema } from '../security/textInput.ts';
 
 // Checked here too, so a bad slug is a 400 rather than a failed insert.
@@ -30,10 +30,10 @@ const distinct = <T>(values: readonly T[]) => new Set(values).size === values.le
 export const coffeeInputSchema = z.object({
   brandId: z.number().int().positive(),
   name: textSchema({ min: 1, max: 150 }),
-  slug: slugSchema(200),
+  slug: slugSchema(maxSlugLength.coffee),
   status: z.enum(coffeeStatuses),
   roastLevel: z.number().int().min(1).max(5).nullable(),
-  packages: z.array(z.object({ sizeG: z.number().int().positive().max(100_000), gtin: optionalGtin })).max(20)
+  packages: z.array(z.object({ sizeG: z.number().int().positive().max(maxPackageSizeG), gtin: optionalGtin })).max(maxPackages)
     // The GTIN column is unique, so one coffee can't list a code twice either.
     .refine(packages => distinct(packages.flatMap(({ gtin }) => (gtin === null ? [] : [gtin]))), 'Each GTIN at most once'),
   species: z.array(z.object({ code: z.enum(speciesCodes), percentage: z.number().int().min(1).max(100).nullable() }))
@@ -46,7 +46,7 @@ export const coffeeInputSchema = z.object({
 
 export const brandInputSchema = z.object({
   name: textSchema({ min: 1, max: 100 }),
-  slug: slugSchema(120),
+  slug: slugSchema(maxSlugLength.brand),
   countryCode: z.enum(countryCodes).nullable(),
 }) satisfies z.ZodType<BrandInput>;
 

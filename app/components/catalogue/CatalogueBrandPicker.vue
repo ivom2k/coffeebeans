@@ -10,37 +10,35 @@ const props = defineProps<{ brands: readonly BrandOption[]; error?: string }>();
 const items = computed(() => props.brands.map(brand => ({ label: brand.name, value: brand.id })));
 const creating: Ref<boolean> = shallowRef(false);
 const typedName: Ref<string> = shallowRef('');
+const root = useTemplateRef('root');
 
 const startCreating = (name: string) => {
   typedName.value = name;
   creating.value = true;
 };
+
+// The dialog was opened from the list, which is gone by the time it closes.
+const focusPicker = () => root.value?.querySelector<HTMLElement>('button')?.focus();
 </script>
 
 <template>
-  <UFormField
-    :label="$t('catalogue.brand')"
-    :error="error"
-  >
-    <USelectMenu
+  <div ref="root">
+    <SitePicker
       v-model="brandId"
+      :label="$t('catalogue.brand')"
       :items="items"
-      value-key="value"
-      create-item
       :placeholder="$t('catalogue.brandPlaceholder')"
-      :search-input="{ placeholder: $t('catalogue.brandSearch') }"
-      size="xl"
-      class="w-full"
+      :search-placeholder="$t('catalogue.brandSearch')"
+      :create-label="name => $t('catalogue.brandCreate', { name })"
+      :error="error"
+      required
       @create="startCreating"
-    >
-      <template #create-item-label="{ item }">
-        {{ $t('catalogue.brandCreate', { name: item }) }}
-      </template>
-    </USelectMenu>
+    />
     <CatalogueBrandCreate
       v-model:open="creating"
       :typed-name="typedName"
       @created="brand => brandId = brand.id"
+      @closed="focusPicker"
     />
-  </UFormField>
+  </div>
 </template>

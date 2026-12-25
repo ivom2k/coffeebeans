@@ -64,3 +64,14 @@ export const toPrintedGtin = (gtin14: string): string => {
   }
   return gtin14.startsWith('0') ? gtin14.slice(1) : gtin14;
 };
+
+// Which of these codes an input holds. Both are compared in the stored form: the admin types a code
+// as they please, and the server names one as it is printed.
+export const gtinOwnerOf = <T extends { gtin: string }>(input: string, owners: readonly T[]): T | undefined => {
+  const stored = (code: string) => {
+    const result = toGtin14(code);
+    return result.ok ? result.gtin : null;
+  };
+  const typed = stored(input);
+  return typed === null ? undefined : owners.find(owner => stored(owner.gtin) === typed);
+};

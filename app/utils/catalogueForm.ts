@@ -35,9 +35,6 @@ export type SpeciesRow = { key: number; code: SpeciesCode; percentage: string };
 let lastRowKey = 0;
 export const nextRowKey = () => ++lastRowKey;
 
-// A whole number, or null for an empty field or anything else.
-export const wholeNumber = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : null);
-
 export const toPackageRows = (packages: readonly PackageInput[]): PackageRow[] =>
   packages.map(pkg => ({ key: nextRowKey(), sizeG: String(pkg.sizeG), gtin: pkg.gtin ?? '' }));
 

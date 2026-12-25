@@ -11,8 +11,9 @@ const props = defineProps<{
   details: MachineSuggestionDetails;
   saving: boolean;
   conflict: MachineCatalogueConflict | null;
+  failed: boolean;
 }>();
-const emit = defineEmits<{ submit: [input: MachineCatalogueInput] }>();
+const emit = defineEmits<{ attempt: []; submit: [input: MachineCatalogueInput] }>();
 
 const { t } = useI18n();
 const id = useId();
@@ -21,17 +22,19 @@ const { manufacturers } = useManufacturers();
 
 const findSameManufacturer = () => manufacturers.value.find(maker => maker.slug === toSlug(props.details.manufacturer));
 
+const suggest = (name: string, current: string, editedByHand: boolean) =>
+  suggestedSlug({ brandSlug: null, name, current, editedByHand, maxLength: maxSlugLength.machine });
+
 // Either one from the list or a new one; the picker's "add" switches to the new one.
 const manufacturerId: Ref<number | undefined> = shallowRef(findSameManufacturer()?.id);
 const creating: Ref<boolean> = shallowRef(manufacturerId.value === undefined && props.details.manufacturer !== '');
 const newName: Ref<string> = shallowRef(props.details.manufacturer);
-const newSlug: Ref<string> = shallowRef(toSlug(props.details.manufacturer));
+const newSlug: Ref<string> = shallowRef(suggest(props.details.manufacturer, '', false));
 const newSlugByHand: Ref<boolean> = shallowRef(false);
 const modelName: Ref<string> = shallowRef(props.details.model);
-const modelSlug: Ref<string> = shallowRef(toSlug(props.details.model));
+const modelSlug: Ref<string> = shallowRef(suggest(props.details.model, '', false));
 const modelSlugByHand: Ref<boolean> = shallowRef(false);
 const kind: Ref<MachineKind | undefined> = shallowRef(props.details.kind ?? undefined);
-const submitted: Ref<boolean> = shallowRef(false);
 const form = useTemplateRef('form');
 
 // The list may arrive after the form: pick the same manufacturer once it does, unless the admin
@@ -45,25 +48,31 @@ watch(manufacturers, () => {
 });
 
 watch(newName, (value) => {
-  newSlug.value = suggestedSlug({ brandSlug: null, name: value, current: newSlug.value, editedByHand: newSlugByHand.value });
+  newSlug.value = suggest(value, newSlug.value, newSlugByHand.value);
 });
 watch(modelName, (value) => {
-  modelSlug.value = suggestedSlug({ brandSlug: null, name: value, current: modelSlug.value, editedByHand: modelSlugByHand.value });
+  modelSlug.value = suggest(value, modelSlug.value, modelSlugByHand.value);
 });
 
 const manufacturerItems = computed(() => manufacturers.value.map(maker => ({ label: maker.name, value: maker.id })));
 const kindItems = computed(() => (['AUTOMATIC', 'PORTAFILTER'] as const).map(value => ({ value, label: t(`machineKind.${value}`) })));
 
-const startCreating = (typed: string) => {
-  newName.value = typed.trim();
-  newSlug.value = toSlug(newName.value);
+// Each way of naming the manufacturer replaces the other on the form, and the control that had
+// focus with it, so focus moves to what took its place.
+const startCreating = async (typed: string) => {
+  newName.value = typed.trim().slice(0, 100);
+  newSlug.value = suggest(newName.value, '', false);
   newSlugByHand.value = false;
   manufacturerId.value = undefined;
   creating.value = true;
+  await nextTick();
+  fieldOf('newName')?.focus();
 };
 
-const pickExisting = () => {
+const pickExisting = async () => {
   creating.value = false;
+  await nextTick();
+  fieldOf('manufacturer')?.focus();
 };
 
 // A slug follows its name until typed by hand, and again once that field is emptied.
@@ -83,56 +92,64 @@ watch([manufacturerId, creating, newName, newSlug, modelName, modelSlug], () => 
   conflict.value = null;
 });
 
-const required = (isMissing: boolean) => (submitted.value && isMissing ? t('suggestionQueue.machine.required') : undefined);
-const slugError = (slug: string) => (submitted.value && !slugPattern.test(slug) ? t('catalogue.slugInvalid') : undefined);
-const conflictText = (reason: MachineCatalogueConflict['reason']) =>
-  (conflict.value?.reason === reason ? t(`suggestionQueue.machine.${reason}`) : undefined);
+const fields = ['manufacturer', 'newName', 'newSlug', 'modelName', 'modelSlug', 'kind'] as const;
+type Field = (typeof fields)[number];
 
-const errors = computed(() => ({
-  manufacturer: required(!creating.value && manufacturerId.value === undefined),
-  newName: conflictText('manufacturerNameTaken') ?? required(newName.value.trim() === ''),
-  newSlug: conflictText('manufacturerSlugTaken') ?? slugError(newSlug.value),
-  modelName: conflictText('modelNameTaken') ?? required(modelName.value.trim() === ''),
-  modelSlug: conflictText('modelSlugTaken') ?? slugError(modelSlug.value),
-  kind: required(kind.value === undefined),
+const fieldOf = (field: Field) =>
+  form.value?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, button)`);
+const { shown, check, refuse } = useFormProblems<Field>({
+  problems: () => {
+    const isProblem: Readonly<Record<Field, boolean>> = {
+      manufacturer: !creating.value && manufacturerId.value === undefined,
+      newName: creating.value && newName.value.trim() === '',
+      newSlug: creating.value && !slugPattern.test(newSlug.value),
+      modelName: modelName.value.trim() === '',
+      modelSlug: !slugPattern.test(modelSlug.value),
+      kind: kind.value === undefined,
+    };
+    return fields.filter(field => isProblem[field]);
+  },
+  fieldOf,
+});
+
+const conflictFields: Readonly<Record<MachineCatalogueConflict['reason'], Field>> = {
+  manufacturerNameTaken: 'newName', manufacturerSlugTaken: 'newSlug', modelNameTaken: 'modelName', modelSlugTaken: 'modelSlug',
+};
+const errorOf = (field: Field, message: string): string | undefined => {
+  if (conflict.value && conflictFields[conflict.value.reason] === field) {
+    return t(`suggestionQueue.machine.${conflict.value.reason}`);
+  }
+  return shown.value.includes(field) ? message : undefined;
+};
+const errors = computed((): Readonly<Record<Field, string | undefined>> => ({
+  manufacturer: errorOf('manufacturer', t('suggestionQueue.machine.required')),
+  newName: errorOf('newName', t('suggestionQueue.machine.required')),
+  newSlug: errorOf('newSlug', t('catalogue.slugInvalid')),
+  modelName: errorOf('modelName', t('suggestionQueue.machine.required')),
+  modelSlug: errorOf('modelSlug', t('catalogue.slugInvalid')),
+  kind: errorOf('kind', t('suggestionQueue.machine.required')),
 }));
-
-const fieldErrors = computed(() => [
-  ['manufacturer', creating.value ? undefined : errors.value.manufacturer],
-  ['newName', creating.value ? errors.value.newName : undefined],
-  ['newSlug', creating.value ? errors.value.newSlug : undefined],
-  ['modelName', errors.value.modelName],
-  ['modelSlug', errors.value.modelSlug],
-  ['kind', errors.value.kind],
-] as const);
 
 const manufacturerOf = (): MachineCatalogueInput['manufacturer'] | null => {
   if (creating.value) {
-    return { name: newName.value.trim(), slug: newSlug.value };
+    return { name: toSingleLine(newName.value), slug: newSlug.value };
   }
   return manufacturerId.value === undefined ? null : { id: manufacturerId.value };
 };
 
-// Checked on submit; focus goes to the first field that needs attention.
 const submit = async () => {
-  submitted.value = true;
-  await nextTick();
-  const firstError = fieldErrors.value.find(([, error]) => error !== undefined);
+  emit('attempt');
+  const allRight = await check();
   const manufacturer = manufacturerOf();
-  if (firstError || manufacturer === null || kind.value === undefined) {
-    form.value?.querySelector<HTMLElement>(`[data-field="${firstError?.[0] ?? 'manufacturer'}"] :is(input, button, textarea)`)?.focus();
-    return;
+  if (allRight && manufacturer !== null && kind.value !== undefined) {
+    emit('submit', { manufacturer, name: toSingleLine(modelName.value), slug: modelSlug.value, kind: kind.value });
   }
-  emit('submit', { manufacturer, name: modelName.value.trim(), slug: modelSlug.value, kind: kind.value });
 };
 
-// A conflict from the server points at its field too.
 watch(() => props.conflict, async (value) => {
   conflict.value = value;
   if (value) {
-    await nextTick();
-    const field = { manufacturerNameTaken: 'newName', manufacturerSlugTaken: 'newSlug', modelNameTaken: 'modelName', modelSlugTaken: 'modelSlug' }[value.reason];
-    form.value?.querySelector<HTMLElement>(`[data-field="${field}"] input`)?.focus();
+    await refuse(conflictFields[value.reason]);
   }
 });
 </script>
@@ -152,84 +169,80 @@ watch(() => props.conflict, async (value) => {
       {{ $t('suggestionQueue.machine.title') }}
     </h3>
 
-    <div
+    <SitePicker
       v-if="!creating"
+      v-model="manufacturerId"
       data-field="manufacturer"
-    >
-      <UFormField
-        :label="$t('suggestionQueue.machine.manufacturer')"
-        :error="errors.manufacturer"
-        required
-        size="lg"
-      >
-        <USelectMenu
-          v-model="manufacturerId"
-          :items="manufacturerItems"
-          value-key="value"
-          create-item
-          :placeholder="$t('suggestionQueue.machine.manufacturerPlaceholder')"
-          :search-input="{ placeholder: $t('suggestionQueue.machine.manufacturerSearch') }"
-          size="xl"
-          class="w-full"
-          @create="startCreating"
-        >
-          <template #create-item-label="{ item }">
-            {{ $t('suggestionQueue.machine.manufacturerCreate', { name: item }) }}
-          </template>
-        </USelectMenu>
-      </UFormField>
-    </div>
+      :label="$t('suggestionQueue.machine.manufacturer')"
+      :items="manufacturerItems"
+      :placeholder="$t('suggestionQueue.machine.manufacturerPlaceholder')"
+      :search-placeholder="$t('suggestionQueue.machine.manufacturerSearch')"
+      :create-label="name => $t('suggestionQueue.machine.manufacturerCreate', { name })"
+      :error="errors.manufacturer"
+      required
+      size="lg"
+      @create="startCreating"
+    />
 
-    <fieldset
+    <!-- The edge is on a box around the fieldset: WebKit draws a fieldset's legend across its edge. -->
+    <div
       v-else
-      class="flex flex-col gap-3 rounded-md bg-default p-3 ring ring-default ring-inset"
+      class="rounded-md bg-default p-3 ring ring-default ring-inset"
     >
-      <legend class="float-left mb-1 w-full text-sm font-semibold text-highlighted">
-        {{ $t('suggestionQueue.machine.newManufacturer') }}
-      </legend>
-      <div data-field="newName">
-        <UFormField
-          :label="$t('suggestionQueue.machine.manufacturerName')"
-          :error="errors.newName"
-          required
-          size="lg"
-        >
-          <UInput
-            v-model="newName"
-            maxlength="100"
+      <fieldset class="flex flex-col gap-3">
+        <legend class="mb-3 text-sm font-semibold text-highlighted">
+          {{ $t('suggestionQueue.machine.newManufacturer') }}
+        </legend>
+        <div data-field="newName">
+          <UFormField
+            :label="$t('suggestionQueue.machine.manufacturerName')"
+            :error="errors.newName"
             required
-            v-bind="codeInput"
-            size="xl"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-      <div data-field="newSlug">
-        <UFormField
-          :label="$t('suggestionQueue.machine.manufacturerSlug')"
-          :error="errors.newSlug"
-          required
-          size="lg"
-        >
-          <UInput
-            :model-value="newSlug"
-            maxlength="120"
+            size="lg"
+          >
+            <UInput
+              v-model="newName"
+              name="manufacturer-name"
+              maxlength="100"
+              required
+              v-bind="nameInput"
+              enterkeyhint="send"
+              size="xl"
+              class="w-full"
+              :ui="{ base: 'min-h-11' }"
+            />
+          </UFormField>
+        </div>
+        <div data-field="newSlug">
+          <UFormField
+            :label="$t('suggestionQueue.machine.manufacturerSlug')"
+            :error="errors.newSlug"
             required
-            v-bind="codeInput"
-            size="xl"
-            class="w-full"
-            @update:model-value="editNewSlug"
-          />
-        </UFormField>
-      </div>
-      <UButton
-        :label="$t('suggestionQueue.machine.pickExisting')"
-        color="neutral"
-        variant="link"
-        class="min-h-11 self-start px-0"
-        @click="pickExisting"
-      />
-    </fieldset>
+            size="lg"
+          >
+            <UInput
+              :model-value="newSlug"
+              name="manufacturer-slug"
+              :maxlength="maxSlugLength.machine"
+              required
+              v-bind="codeInput"
+              enterkeyhint="send"
+              size="xl"
+              class="w-full"
+              :ui="{ base: 'min-h-11' }"
+              @update:model-value="editNewSlug"
+            />
+          </UFormField>
+        </div>
+        <UButton
+          :label="$t('suggestionQueue.machine.pickExisting')"
+          color="neutral"
+          variant="link"
+          class="min-h-11 self-start px-0"
+          @click="pickExisting"
+        />
+      </fieldset>
+    </div>
 
     <div data-field="modelName">
       <UFormField
@@ -240,11 +253,14 @@ watch(() => props.conflict, async (value) => {
       >
         <UInput
           v-model="modelName"
+          name="model-name"
           maxlength="100"
           required
-          v-bind="codeInput"
+          v-bind="nameInput"
+          enterkeyhint="send"
           size="xl"
           class="w-full"
+          :ui="{ base: 'min-h-11' }"
         />
       </UFormField>
     </div>
@@ -257,11 +273,14 @@ watch(() => props.conflict, async (value) => {
       >
         <UInput
           :model-value="modelSlug"
-          maxlength="120"
+          name="model-slug"
+          :maxlength="maxSlugLength.machine"
           required
           v-bind="codeInput"
+          enterkeyhint="send"
           size="xl"
           class="w-full"
+          :ui="{ base: 'min-h-11' }"
           @update:model-value="editModelSlug"
         />
       </UFormField>
@@ -278,17 +297,30 @@ watch(() => props.conflict, async (value) => {
           name="kind"
           size="lg"
           required
-          :ui="{ legend: 'mb-2 text-sm font-semibold text-highlighted', item: 'min-h-10 items-center' }"
+          :ui="{ legend: 'mb-2 text-sm font-semibold text-highlighted', item: 'min-h-11 items-center' }"
         />
+        <!-- An alert as well as the group's description: not every screen reader reads a group's. -->
+        <template
+          v-if="errors.kind"
+          #error
+        >
+          <span role="alert">{{ errors.kind }}</span>
+        </template>
       </UFormField>
     </div>
 
-    <UButton
-      type="submit"
+    <p
+      v-if="failed"
+      role="alert"
+      class="text-sm text-error"
+    >
+      {{ $t('suggestionQueue.failed') }}
+    </p>
+    <SiteSubmitButton
       :label="$t('suggestionQueue.machine.save')"
-      :loading="saving"
-      size="xl"
-      class="h-12 self-start"
+      :sending="saving"
+      :block="false"
+      class="h-12 self-start text-base"
     />
   </form>
 </template>

@@ -42,6 +42,7 @@ const initial = computed(() => ({
 
 const saving: Ref<boolean> = shallowRef(false);
 const conflict: Ref<CoffeeConflict | null> = shallowRef(null);
+const { failure, fail, clear: clearFailure, hasLeft } = useFormFailure();
 // Another tab reviewed the suggestion while this form was open; nothing was saved.
 const reviewedMeanwhile: Ref<boolean> = shallowRef(false);
 
@@ -49,18 +50,25 @@ const save = (input: CoffeeEditorInput) => (suggestionId === null
   ? createCatalogueCoffee(input)
   : approveCoffeeSuggestion(suggestionId, input));
 
+const forgetFailure = () => {
+  clearFailure();
+  reviewedMeanwhile.value = false;
+};
 const submit = async (input: CoffeeEditorInput) => {
   saving.value = true;
   conflict.value = null;
   try {
     const { id } = await save(input);
     toast.add({ title: t(suggestionId === null ? 'catalogue.saved' : 'suggestionQueue.done.coffeeAdded'), color: 'success', icon: 'i-lucide-check' });
-    await navigateTo(localePath(`/admin/kohvid/${id}`));
-  } catch (failure) {
-    reviewedMeanwhile.value = failureReasonOf(failure) === 'alreadyReviewed';
-    conflict.value = coffeeConflictOf(failure);
-    if (!conflict.value && !reviewedMeanwhile.value) {
-      toast.add({ title: t('catalogue.saveFailed'), color: 'error', icon: 'i-lucide-circle-alert' });
+    // An admin who has gone elsewhere meanwhile stays there.
+    if (!hasLeft()) {
+      await navigateTo(localePath(`/admin/kohvid/${id}`));
+    }
+  } catch (refusal) {
+    reviewedMeanwhile.value = failureReasonOf(refusal) === 'alreadyReviewed';
+    conflict.value = coffeeConflictOf(refusal);
+    if (hasLeft() || (!conflict.value && !reviewedMeanwhile.value)) {
+      fail(t(reviewedMeanwhile.value ? 'suggestionQueue.reviewedMeanwhile' : 'catalogue.saveFailed'));
     }
   } finally {
     saving.value = false;
@@ -128,41 +136,50 @@ const back = computed(() => (suggestionId === null
           </p>
         </aside>
 
-        <div class="flex min-w-0 flex-col gap-4">
-          <div
-            v-if="reviewedMeanwhile"
-            role="alert"
-            class="flex flex-col gap-1 rounded-lg bg-warning/10 p-4"
-          >
-            <strong class="text-highlighted">{{ $t('suggestionQueue.reviewedMeanwhile') }}</strong>
-            <NuxtLinkLocale
-              to="/admin/ettepanekud"
-              class="self-start font-semibold text-primary underline underline-offset-2"
+        <CatalogueCoffeeForm
+          class="min-w-0"
+          :initial="initial"
+          :saved-status="null"
+          :brands="brands"
+          :saving="saving"
+          :conflict="conflict"
+          @attempt="forgetFailure"
+          @submit="submit"
+          @cancel="navigateTo(localePath(back.to))"
+        >
+          <template #photo>
+            <section class="flex flex-col gap-2 rounded-lg bg-default p-5 ring ring-default ring-inset lg:p-6">
+              <h2 class="text-[17px] font-bold text-highlighted">
+                {{ $t('catalogue.photo') }}
+              </h2>
+              <p class="text-sm text-muted">
+                {{ $t('catalogue.photoSaveFirst') }}
+              </p>
+            </section>
+          </template>
+          <template #failure>
+            <div
+              v-if="reviewedMeanwhile"
+              role="alert"
+              class="flex flex-col gap-1 rounded-lg bg-warning/10 p-4 forced-colors:border"
             >
-              {{ $t('suggestionQueue.backToQueue') }}
-            </NuxtLinkLocale>
-          </div>
-          <CatalogueCoffeeForm
-            :initial="initial"
-            :saved-status="null"
-            :brands="brands"
-            :saving="saving"
-            :conflict="conflict"
-            @submit="submit"
-            @cancel="navigateTo(localePath(back.to))"
-          >
-            <template #photo>
-              <section class="flex flex-col gap-2 rounded-lg bg-default p-5 ring ring-default ring-inset lg:p-6">
-                <h2 class="text-[17px] font-bold text-highlighted">
-                  {{ $t('catalogue.photo') }}
-                </h2>
-                <p class="text-sm text-muted">
-                  {{ $t('catalogue.photoSaveFirst') }}
-                </p>
-              </section>
-            </template>
-          </CatalogueCoffeeForm>
-        </div>
+              <strong class="text-highlighted">{{ $t('suggestionQueue.reviewedMeanwhile') }}</strong>
+              <NuxtLinkLocale
+                to="/admin/ettepanekud"
+                class="self-start font-semibold text-primary underline underline-offset-2"
+              >
+                {{ $t('suggestionQueue.backToQueue') }}
+              </NuxtLinkLocale>
+            </div>
+            <p
+              v-else-if="failure"
+              role="alert"
+              class="text-sm text-error sm:text-end"
+            >
+              {{ failure }}
+            </p>
+          </template>
+        </CatalogueCoffeeForm>
       </div>
     </AdminLoad>
   </div>

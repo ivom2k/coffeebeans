@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { MachineCatalogueInput } from '../../../shared/types/machine.ts';
+import { maxSlugLength } from '../../../shared/utils/slug.ts';
 import { machineKinds } from '../../db/schema/index.ts';
 import { slugSchema } from '../catalogue/catalogueInput.ts';
 import { textSchema } from '../security/textInput.ts';
@@ -9,9 +10,9 @@ import { textSchema } from '../security/textInput.ts';
 export const machineCatalogueInputSchema = z.strictObject({
   manufacturer: z.union([
     z.strictObject({ id: z.number().int().positive() }),
-    z.strictObject({ name: textSchema({ min: 1, max: 100 }), slug: slugSchema(120) }),
+    z.strictObject({ name: textSchema({ min: 1, max: 100 }), slug: slugSchema(maxSlugLength.machine) }),
   ]),
   name: textSchema({ min: 1, max: 100 }),
-  slug: slugSchema(120),
+  slug: slugSchema(maxSlugLength.machine),
   kind: z.enum(machineKinds),
 }) satisfies z.ZodType<MachineCatalogueInput>;

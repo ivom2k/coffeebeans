@@ -8,6 +8,7 @@ definePageMeta({ layout: 'admin' });
 
 const { t } = useI18n();
 const toast = useToast();
+const { announce } = useOutcomeAnnouncer();
 const route = useRoute();
 const localePath = useLocalePath();
 const { formatDate } = useFormatters();
@@ -30,10 +31,11 @@ useSeoMeta({ title: () => coffee.value?.name ?? t('catalogue.listTitle') });
 
 const saving: Ref<boolean> = shallowRef(false);
 const conflict: Ref<CoffeeConflict | null> = shallowRef(null);
+const { failure, fail, clear: clearFailure, hasLeft } = useFormFailure();
 const uploading: Ref<boolean> = shallowRef(false);
+const { failure: photoFailure, fail: failPhoto, clear: clearPhotoFailure } = useFormFailure();
 const marking: Ref<boolean> = shallowRef(false);
 
-const fail = (title: string) => toast.add({ title, color: 'error', icon: 'i-lucide-circle-alert' });
 const succeed = (title: string) => toast.add({ title, color: 'success', icon: 'i-lucide-check' });
 
 const submit = async (input: CoffeeEditorInput) => {
@@ -42,9 +44,9 @@ const submit = async (input: CoffeeEditorInput) => {
   try {
     await save(input);
     succeed(t('catalogue.saved'));
-  } catch (failure) {
-    conflict.value = coffeeConflictOf(failure);
-    if (!conflict.value) {
+  } catch (refusal) {
+    conflict.value = coffeeConflictOf(refusal);
+    if (conflict.value === null || hasLeft()) {
       fail(t('catalogue.saveFailed'));
     }
   } finally {
@@ -53,20 +55,21 @@ const submit = async (input: CoffeeEditorInput) => {
 };
 
 // 413 comes from the handler's size check or from Caddy's cap; 422 names what sharp refused.
-const uploadFailure = (failure: unknown) => {
-  if (statusCodeOf(failure) === 413 || failureReasonOf(failure) === 'tooLarge') {
+const uploadFailure = (refusal: unknown) => {
+  if (statusCodeOf(refusal) === 413 || failureReasonOf(refusal) === 'tooLarge') {
     return t('catalogue.photoTooLarge');
   }
-  return failureReasonOf(failure) === 'unsupported' ? t('catalogue.photoUnsupported') : t('catalogue.photoFailed');
+  return failureReasonOf(refusal) === 'unsupported' ? t('catalogue.photoUnsupported') : t('catalogue.photoFailed');
 };
 
 const upload = async (file: File) => {
   uploading.value = true;
+  clearPhotoFailure();
   try {
     await uploadImage(file);
     succeed(t('catalogue.photoSaved'));
-  } catch (failure) {
-    fail(uploadFailure(failure));
+  } catch (refusal) {
+    failPhoto(uploadFailure(refusal));
   } finally {
     uploading.value = false;
   }
@@ -74,22 +77,30 @@ const upload = async (file: File) => {
 
 const remove = async () => {
   uploading.value = true;
+  clearPhotoFailure();
   try {
     await removeImage();
     succeed(t('catalogue.photoRemoved'));
   } catch {
-    fail(t('catalogue.photoFailed'));
+    failPhoto(t('catalogue.photoFailed'));
   } finally {
     uploading.value = false;
   }
 };
 
+const reviewedText = computed(() => (coffee.value?.reviewedAt
+  ? t('catalogue.reviewedAt', { date: formatDate(coffee.value.reviewedAt) })
+  : t('catalogue.neverReviewed')));
 const review = async () => {
+  if (marking.value) {
+    return;
+  }
   marking.value = true;
   try {
     await markReviewed();
+    void announce(reviewedText.value);
   } catch {
-    fail(t('catalogue.markReviewedFailed'));
+    toast.add({ title: t('catalogue.markReviewedFailed'), color: 'error', icon: 'i-lucide-circle-alert' });
   } finally {
     marking.value = false;
   }
@@ -133,6 +144,7 @@ const review = async () => {
           :brands="brands"
           :saving="saving"
           :conflict="conflict"
+          @attempt="clearFailure"
           @submit="submit"
           @cancel="navigateTo(localePath('/admin/kohvid'))"
         >
@@ -140,20 +152,30 @@ const review = async () => {
             <CatalogueImage
               :image-url="coffee.imageUrl"
               :busy="uploading"
+              :failure="photoFailure"
               @upload="upload"
               @remove="remove"
             />
           </template>
           <template #review>
-            {{ coffee.reviewedAt ? $t('catalogue.reviewedAt', { date: formatDate(coffee.reviewedAt) }) : $t('catalogue.neverReviewed') }}
+            {{ reviewedText }}
             ·
             <UButton
               :label="$t('catalogue.markReviewed')"
-              :loading="marking"
+              :aria-disabled="marking || undefined"
               variant="link"
-              class="px-0 text-sm font-semibold"
+              class="min-h-11 px-0 text-sm font-semibold"
               @click="review"
             />
+          </template>
+          <template #failure>
+            <p
+              v-if="failure"
+              role="alert"
+              class="text-sm text-error sm:text-end"
+            >
+              {{ failure }}
+            </p>
           </template>
         </CatalogueCoffeeForm>
       </template>

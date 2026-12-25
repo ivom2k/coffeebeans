@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText } from './text.ts';
+import { cleanText, toSingleLine } from './text.ts';
 
 describe('cleanText', () => {
   it('Should_TrimTheText_When_ItHasSpaceAround', () => {
@@ -56,5 +56,15 @@ describe('cleanText', () => {
 
     // Assert
     expect(result).toEqual({ ok: true, text: value });
+  });
+});
+
+describe('toSingleLine', () => {
+  it('Should_JoinTheWordsWithSingleSpaces_When_APastedNameHoldsTabsAndLineBreaks', () => {
+    // Act
+    const name = toSingleLine(' Crema\tDolce\r\n 2026 ');
+
+    // Assert
+    expect(name).toBe('Crema Dolce 2026');
   });
 });

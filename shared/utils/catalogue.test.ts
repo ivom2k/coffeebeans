@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedStatuses, speciesShare } from './catalogue';
+import { allowedStatuses, coffeeProblems, speciesShare, type CoffeeFormDraft } from './catalogue';
 
 describe('speciesShare', () => {
   it('Should_AcceptTheBlend_When_PercentagesAddUpTo100', () => {
@@ -52,5 +52,68 @@ describe('allowedStatuses', () => {
 
     // Assert
     expect(statuses).toEqual(['PUBLISHED', 'ARCHIVED']);
+  });
+});
+
+describe('coffeeProblems', () => {
+  const complete: CoffeeFormDraft = {
+    brandId: 1,
+    name: 'Crema Dolce',
+    slug: 'vallozzi-crema-dolce',
+    species: [{ key: 1, percentage: '70' }, { key: 2, percentage: '30' }],
+    packages: [{ key: 3, sizeG: '1000', gtin: '2001234500012' }, { key: 4, sizeG: '250', gtin: '' }],
+  };
+
+  it('Should_FindNothing_When_TheCoffeeIsComplete', () => {
+    // Act
+    const problems = coffeeProblems(complete);
+
+    // Assert
+    expect(problems).toEqual([]);
+  });
+
+  it('Should_ListTheFieldsInFormOrder_When_NothingIsFilledIn', () => {
+    // Act
+    const problems = coffeeProblems({
+      brandId: undefined, name: ' ', slug: '', species: [], packages: [{ key: 3, sizeG: '', gtin: '' }],
+    });
+
+    // Assert
+    expect(problems).toEqual(['brand', 'name', 'slug', 'size-3']);
+  });
+
+  it.each(['0', '100001', '250 g', '2,5'])('Should_NameTheRow_When_ItsSizeIsNoWholeNumberOfGrams (%s)', (sizeG) => {
+    // Act
+    const problems = coffeeProblems({ ...complete, packages: [{ key: 3, sizeG, gtin: '' }] });
+
+    // Assert
+    expect(problems).toEqual(['size-3']);
+  });
+
+  it('Should_NameBothRows_When_TheyHaveTheSameBarcode', () => {
+    // Arrange: once as EAN-13, once padded.
+    const packages = [{ key: 3, sizeG: '1000', gtin: '2001234500012' }, { key: 4, sizeG: '500', gtin: '02001234500012' }];
+
+    // Act
+    const problems = coffeeProblems({ ...complete, packages });
+
+    // Assert
+    expect(problems).toEqual(['gtin-3', 'gtin-4']);
+  });
+
+  it.each(['0', '101', '33,3', 'pool'])('Should_NameTheRow_When_ItsPercentageIsNoWholeNumberUpTo100 (%s)', (percentage) => {
+    // Act: it used to be saved as "no percentage", without a word.
+    const problems = coffeeProblems({ ...complete, species: [{ key: 1, percentage }, { key: 2, percentage: '' }] });
+
+    // Assert
+    expect(problems).toEqual(['percentage-1']);
+  });
+
+  it('Should_NameTheTotal_When_ThePercentagesDoNotAddUp', () => {
+    // Act
+    const problems = coffeeProblems({ ...complete, species: [{ key: 1, percentage: '70' }, { key: 2, percentage: '20' }] });
+
+    // Assert
+    expect(problems).toEqual(['speciesTotal']);
   });
 });

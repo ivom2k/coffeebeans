@@ -51,11 +51,14 @@ export type CatalogueCoffeeRow = {
   updatedAt: string;
 };
 
+// A code already on another coffee's bag, as printed there (toPrintedGtin).
+export type GtinOwner = { gtin: string; coffeeName: string };
+
 // Why a save was refused with 409; the form shows it on the field it concerns.
 export type CoffeeConflict
   = | { reason: 'slugTaken' }
     | { reason: 'nameTaken' }
     | { reason: 'cannotUnpublish' }
-    | { reason: 'gtinTaken'; gtins: { gtin: string; coffeeName: string }[] };
+    | { reason: 'gtinTaken'; gtins: GtinOwner[] };
 
 export type BrandConflict = { reason: 'nameTaken' } | { reason: 'slugTaken' };
