@@ -1,14 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { globSync, mkdtempSync } from 'node:fs';
-import { readdir, readFile, rm } from 'node:fs/promises';
-import { IncomingMessage, ServerResponse } from 'node:http';
-import { Socket } from 'node:net';
-import { tmpdir } from 'node:os';
+import { globSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { fetch, setup } from '@nuxt/test-utils/e2e';
+import { fetch } from '@nuxt/test-utils/e2e';
 import { eq, inArray } from 'drizzle-orm';
-import { createEvent, sealSession } from 'h3';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -22,6 +17,7 @@ import { maxSuggestionPhotoBytes, suggestionLimits } from '../../shared/utils/su
 import { closeTestDb, committedDb, createCoffee, createMachineModel, createUser, required } from '../db/tests/helpers.ts';
 import { bodyLimitFor, type BodyLimit } from '../features/security/bodyLimits.ts';
 import { buckets, limitRuleFor } from '../features/security/rateLimits.ts';
+import { mediaDir, privateMediaDir, removeMediaDirs, rootDir, sealedSession, sessionCookie, setupBuiltApp } from './builtApp.ts';
 import { gifImage, hugeClaimedPng, plainPhoto, sidewaysPhotoWithLocation, svgImage, tiffImage, truncatedPhoto } from './images.ts';
 
 // The app built for production and run against the test database, requested over HTTP: what
@@ -48,20 +44,6 @@ import { gifImage, hugeClaimedPng, plainPhoto, sidewaysPhotoWithLocation, svgIma
 //
 // The absent routes block shows that routes a module serves only in development, such as the ones
 // that run Nitro's tasks, are not in the build.
-
-const rootDir = fileURLToPath(new URL('../..', import.meta.url));
-
-// The test server gets its own session password, so CI needs no secret; the cookies are sealed
-// with it. nuxt-session is nuxt-auth-utils' cookie name, which the session middleware reads too.
-const sessionPassword = `test-only-session-password-${randomUUID()}`;
-const sessionCookie = 'nuxt-session';
-// The same for the key of the address hash stored with anonymous feedback.
-const ipHmacKey = `test-only-ip-hmac-key-${randomUUID()}`;
-
-// The photos the admin block uploads land here instead of the repository's media/, and the
-// suggestion photos in a folder of their own, as in production.
-const mediaDir = mkdtempSync(join(tmpdir(), 'kohvioad-routes-media-'));
-const privateMediaDir = mkdtempSync(join(tmpdir(), 'kohvioad-routes-private-'));
 
 const noteCanary = `private-note-canary-${randomUUID()}`;
 const nicknameCanary = `nick-${randomUUID().slice(0, 8)}`;
@@ -182,16 +164,7 @@ const foreignOrigins: { from: string; headers: Record<string, string> }[] = [
   { from: 'an older browser on another site', headers: { origin: 'https://evil.example' } },
 ];
 
-// The cookie a sign-in sets, sealed the way nuxt-auth-utils seals it.
-const signedInCookie = async (userId: number) => {
-  const request = new IncomingMessage(new Socket());
-  const event = createEvent(request, new ServerResponse(request));
-  event.context.sessions = {
-    [sessionCookie]: { id: randomUUID(), createdAt: Date.now(), data: { user: {}, secure: { userId } } },
-  };
-  const sealed = await sealSession(event, { name: sessionCookie, password: sessionPassword, maxAge: 60 * 60 });
-  return `${sessionCookie}=${sealed}`;
-};
+const signedInCookie = async (userId: number) => `${sessionCookie}=${await sealedSession(userId)}`;
 
 type RouteResponse = { status: number; body: string; setCookie: string[] };
 
@@ -405,34 +378,10 @@ describe('routes', async () => {
     await committedDb.delete(machineModel).where(eq(machineModel.id, fixture.modelId));
     await committedDb.delete(machineManufacturer).where(eq(machineManufacturer.id, fixture.manufacturerId));
     await closeTestDb();
-    await rm(mediaDir, { recursive: true, force: true });
-    await rm(privateMediaDir, { recursive: true, force: true });
+    await removeMediaDirs();
   });
 
-  // A production build against the test database. vitest.config.ts loads .env, so without
-  // the overrides the server would connect to the development database and write photos into
-  // the repository. NUXT_TRUST_PROXY as in deploy/compose.yaml: the address comes from
-  // X-Forwarded-For, and a request without the header counts by its connection.
-  await setup({
-    rootDir,
-    server: true,
-    build: true,
-    // The build and the server's start, which took four minutes on a throttled laptop against the
-    // library's 240-second default for Windows. A build that hangs still fails, only later.
-    setupTimeout: 10 * 60_000,
-    // The test build lives in a temporary folder but would write the editor's server tsconfig
-    // (.nuxt/tsconfig.server.json) pointing into it; once the folder is removed, the editor no
-    // longer knows Nitro's auto-imports in any server file. The build itself never reads it.
-    nuxtConfig: { nitro: { typescript: { generateTsConfig: false } } },
-    env: {
-      NUXT_DATABASE_URL: process.env.TEST_DATABASE_URL,
-      NUXT_SESSION_PASSWORD: sessionPassword,
-      NUXT_IP_HMAC_KEY: ipHmacKey,
-      NUXT_MEDIA_DIR: mediaDir,
-      NUXT_PRIVATE_MEDIA_DIR: privateMediaDir,
-      NUXT_TRUST_PROXY: 'true',
-    },
-  });
+  await setupBuiltApp();
 
   describe('public routes', () => {
     let asAuthor: Map<string, RouteResponse>;

@@ -12,7 +12,8 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "nuxt typecheck",
     "check": "npm run lint && npm run typecheck",
-    "test": "vitest run",
+    "test": "vitest run --project server",
+    "test:browser": "vitest run --project browser",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "node --env-file-if-exists=.env server/db/seed.ts"
@@ -40,6 +41,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.13.0",
     "eslint-plugin-better-tailwindcss": "^4.9.1",
+    "playwright-core": "1.65.1",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5",
     "vue-tsc": "^3.3.13"

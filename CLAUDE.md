@@ -8,7 +8,7 @@ This is a solo learning project. When you touch infrastructure (Dockerfile, Comp
 
 - Nuxt 4 with Vue `<script setup lang="ts">` and TypeScript, as one project: UI under `app/`, API as Nitro routes under `server/api/`. Public pages are server-rendered. Only server code touches the database.
 - PostgreSQL 18 through Drizzle ORM 0.45 and the `pg` driver, with drizzle-kit migrations. Local Postgres runs in `docker-compose.yml`.
-- Tests: Vitest.
+- Tests: Vitest, with `playwright-core` for the few that need a browser.
 - Google sign-in (OIDC) via `nuxt-auth-utils`, sessions in sealed cookies.
 - UI components: Nuxt UI v4. It sets up Tailwind v4 itself, so don't add a separate Tailwind module.
 - `@nuxtjs/i18n` and `@nuxtjs/seo`; sharp for image processing.
@@ -42,13 +42,14 @@ One Nuxt project, with top-level folders split by where the code runs. Inside ea
 - `npm run lint:fix`: fixes lint findings and formatting. ESLint Stylistic is the formatter; there is no Prettier.
 - `npm run build`: production build.
 - `npm test`: Vitest. Drops and recreates the `_test` database in `TEST_DATABASE_URL`, migrates it, then runs the tests, each in a rolled-back transaction. One test, `server/tests/routes.test.ts`, builds the app (one to three minutes) and runs it against that database to check that no public route returns private data, shows a draft or sets a cookie, that a suggestion's photo is refused unless it is a real JPEG, PNG or WebP and is stored only in the private folder, that the admin's photo route sends it only as an image and only while the suggestion waits, that any review deletes it, that a user's markup carried into a coffee stays inert in its page, that one user never sees or marks another's suggestions, that cached routes tell browsers to check back, that every admin endpoint refuses anyone but an admin and every `/api/me/` endpoint refuses a visitor, that every endpoint that writes refuses a request from another site and a body over its limit and has a rate-limit rule, that an admin's save reaches cached pages at once, that a 404 page arrives with its content, and that the routes Nitro serves only in development, such as its task routes, are not in the build; it commits its own rows and removes them. A new page or endpoint must be added to its route tables, which a test checks.
+- `npm run test:browser`: the few browser tests (`server/tests/pages.browser.ts`): builds the app and drives it in Chromium, Firefox and WebKit, in CI in Chromium and WebKit. It uses the same `_test` database, so don't run it beside `npm test`. The browsers belong to the `playwright-core` version, pinned to the one in the `tedi-vue` repository so both share a download: change the two together, and fetch the browsers with `npx playwright-core install chromium firefox webkit`.
 - `npm run db:generate`: a migration from changes in `server/db/schema/`. Add `-- --custom --name=<name>` for an empty file for hand-written SQL. Review the generated SQL before migrating.
 - `npm run db:migrate`: applies pending migrations to `NUXT_DATABASE_URL`.
 - `npm run db:seed`: the fictional seed, into a freshly migrated database only.
 
-The database commands and `npm test` need the Compose Postgres running (`docker compose up -d`, which Ivo runs). Keep this section in step with `package.json`.
+The database commands and both test commands need the Compose Postgres running (`docker compose up -d`, which Ivo runs). Keep this section in step with `package.json`.
 
-Deploys: a push to `main` deploys once the `check`, `test` and `image` jobs pass. Server operations are in `deploy/README.md`; Ivo runs them.
+Deploys: a push to `main` deploys once the `check`, `test`, `browser` and `image` jobs pass. Server operations are in `deploy/README.md`; Ivo runs them.
 
 ## Git
 

@@ -3,7 +3,7 @@
 kohvioad.eu runs on one Pilvio VPS in Tallinn (Ubuntu 26.04 LTS) with Docker Compose:
 
 - GitHub Actions builds two images on every push to `main` and pushes them to GHCR, tagged with the commit SHA: `app-<sha>` and `migrate-<sha>`.
-- Once `check`, `test` and `image` pass, the `deploy` job logs in over SSH with a key that may run only `deploy.sh`. The script checks out that commit and starts it.
+- Once `check`, `test`, `browser` and `image` pass, the `deploy` job logs in over SSH with a key that may run only `deploy.sh`. The script checks out that commit and starts it.
 - On the server the repository is a read-only clone at `/opt/kohvioad`. Secrets live only in `/opt/kohvioad/deploy/.env`.
 
 Server commands below are bash on the VPS. Commands marked **(cmd)** run on the Windows PC. `<admin>` is your login user on the server and `<ip>` its IPv4 address.

@@ -68,6 +68,42 @@ jobs:
       - run: npm run db:seed
       - run: npm test
 
+  # The pages in real browsers (server/tests/pages.browser.ts). A job of its own, so fetching the
+  # browsers runs alongside the other tests instead of adding to them.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A second throwaway Postgres: services belong to one job, and each job has its own VM.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: kohvioad
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: kohvioad
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kohvioad -d kohvioad"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # No NUXT_DATABASE_URL: these tests create, migrate and fill the _test database themselves.
+    env:
+      TEST_DATABASE_URL: postgres://kohvioad:ci-only-password@localhost:5432/kohvioad_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The browser builds that belong to the playwright-core version in package-lock.json.
+      # --with-deps adds the system libraries they need, which the runner image lacks for WebKit;
+      # --only-shell leaves out the Chromium that has a window, since the tests run without one.
+      - run: npx playwright-core install --with-deps --only-shell chromium webkit
+      - run: npm run test:browser
+
   # Builds the images alongside the checks. They are tagged with the commit SHA, so an image whose
   # commit then fails a check sits in the registry but never reaches the server.
   image:
@@ -96,7 +132,7 @@ jobs:
           docker push "$IMAGE:app-$GITHUB_SHA"
 
   deploy:
-    needs: [check, test, image]
+    needs: [check, test, browser, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The environment holds the deploy key and hands it only to runs on main.
