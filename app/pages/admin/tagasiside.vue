@@ -8,12 +8,13 @@ definePageMeta({ layout: 'admin' });
 
 const { t } = useI18n();
 const toast = useToast();
+const { announce } = useOutcomeAnnouncer();
 const { formatDateTime } = useFormatters();
 useSeoMeta({ title: () => t('feedbackInbox.title') });
 
 const current: Ref<FeedbackStatus> = shallowRef('NEW');
-const { items, status, error, moveTo } = useFeedbackInbox(current);
-const { counts } = useAdminInboxCounts();
+const { items, status, error, moveTo, remove } = useFeedbackInbox(current);
+const { counts, addToNew } = useAdminInboxCounts();
 
 const tabs = computed(() => feedbackStatuses.map(value => ({
   value,
@@ -28,17 +29,58 @@ const linkOf = (item: FeedbackItem): string | null =>
 
 const moves = (item: FeedbackItem) => feedbackStatuses.filter(value => value !== item.status);
 
-const move = async (item: FeedbackItem, next: FeedbackStatus) => {
+const id = useId();
+const root = useTemplateRef('root');
+
+// A moved message takes its buttons and focus with it. Focus goes to the message that took its
+// place, or the one before it: to the message, not its button, where a second press would move
+// that one too. With none left it goes to the open tab. Focus the admin has put elsewhere
+// meanwhile stays there. After a mouse press the page doesn't scroll to it: that would put another
+// message's button under the pointer, or pull back an admin who has scrolled on.
+const focusNext = async (index: number, byPointer: boolean) => {
+  await nextTick();
+  if (document.activeElement !== document.body) {
+    return;
+  }
+  const next = items.value[Math.min(index, items.value.length - 1)];
+  const target = next ? `[data-message="${next.id}"]` : '[role="tab"][aria-selected="true"]';
+  root.value?.querySelector<HTMLElement>(target)?.focus({ preventScroll: byPointer });
+};
+
+const move = async (item: FeedbackItem, next: FeedbackStatus, press: MouseEvent) => {
+  const tab = current.value;
   try {
     await moveTo(item.id, next);
   } catch {
     toast.add({ title: t('feedbackInbox.updateFailed'), color: 'error', icon: 'i-lucide-circle-alert' });
+    return;
   }
+  const moved = t(`feedbackInbox.moved.${next}`);
+  // The admin has gone to another tab meanwhile: that list, and focus on it, are not this move's.
+  if (current.value !== tab) {
+    void announce(moved);
+    return;
+  }
+  const index = items.value.findIndex(row => row.id === item.id && row.status === item.status);
+  // Pressed twice: the first answer has done it all.
+  if (index === -1) {
+    return;
+  }
+  remove(item.id);
+  // At once, not only with the badge's own request: focus may be on its way to the tab that
+  // carries the count.
+  addToNew((next === 'NEW' ? 1 : 0) - (item.status === 'NEW' ? 1 : 0));
+  void announce(items.value.length === 0 ? `${moved} ${t('feedbackInbox.empty')}` : moved);
+  // The keyboard's click has no click count.
+  await focusNext(index, press.detail > 0);
 };
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
+  <div
+    ref="root"
+    class="flex flex-col gap-5"
+  >
     <h1 class="text-[28px] leading-tight font-bold text-highlighted">
       {{ $t('feedbackInbox.title') }}
     </h1>
@@ -70,9 +112,17 @@ const move = async (item: FeedbackItem, next: FeedbackStatus) => {
           v-for="item in items"
           :key="item.id"
         >
-          <article class="flex flex-col gap-3 rounded-2xl bg-default p-5 ring ring-default ring-inset">
+          <article
+            :data-message="item.id"
+            tabindex="-1"
+            :aria-labelledby="`${id}-${item.id}`"
+            class="flex flex-col gap-3 rounded-2xl bg-default p-5 ring ring-default outline-offset-2 outline-primary ring-inset focus-visible:outline-2"
+          >
             <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted">
-              <time :datetime="item.createdAt">{{ formatDateTime(item.createdAt) }}</time>
+              <time
+                :id="`${id}-${item.id}`"
+                :datetime="item.createdAt"
+              >{{ formatDateTime(item.createdAt) }}</time>
               <ULink
                 v-if="linkOf(item)"
                 :to="linkOf(item) ?? undefined"
@@ -95,7 +145,7 @@ const move = async (item: FeedbackItem, next: FeedbackStatus) => {
                 :variant="next === 'DONE' ? 'soft' : 'outline'"
                 size="lg"
                 class="h-11"
-                @click="move(item, next)"
+                @click="event => move(item, next, event)"
               />
             </div>
           </article>

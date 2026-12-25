@@ -2,7 +2,7 @@
 import type { Ref } from 'vue';
 import type { BrandOption } from '#shared/types/catalogue';
 
-// "Lisa bränd" from the coffee form's brand picker. Brands are created here only; a rename is done
+// "Lisa uus bränd" from the coffee form's brand picker. Brands are created here only; a rename is done
 // by hand in the database, since brands have no slug redirects.
 const open = defineModel<boolean>('open', { required: true });
 const props = defineProps<{ typedName: string }>();
@@ -48,7 +48,8 @@ const errors = computed(() => ({
 const slugFor = (current: string) => suggestedSlug({
   brandSlug: null, name: name.value, current, editedByHand: slugEditedByHand.value, maxLength: maxSlugLength.brand,
 });
-// Each opening is a brand of its own, starting from what was typed into the picker's search.
+// Each opening is a brand of its own, starting from what was typed into the picker's search, if
+// it was opened from there.
 let opening = 0;
 watch(open, (isOpen) => {
   if (isOpen) {

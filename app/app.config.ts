@@ -27,6 +27,8 @@ export default defineAppConfig({
     dropdownMenu: { slots: { item: highlightedItem } },
     tabs: {
       slots: { indicator: 'forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none' },
+      // The focus ring in solid primary, for the same reason as the buttons' below.
+      compoundVariants: [{ color: 'primary', variant: 'link', class: { trigger: 'outline-primary' } }],
     },
     // Nuxt UI rings a focused button in its colour at 25 % opacity, under 2:1 on white, where
     // a focus ring needs 3:1. Solid primary instead, set off from the button so it still shows

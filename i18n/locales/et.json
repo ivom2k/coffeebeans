@@ -162,7 +162,9 @@
     "roastLight": "{level} – hele",
     "roastDark": "{level} – tume",
     "issuesFew": "Vähe masinaprobleeme",
-    "clearFilters": "Tühjenda valikud"
+    "clearFilters": "Tühjenda valikud",
+    "loadFailed": "Pingerea laadimine ebaõnnestus.",
+    "retry": "Proovi uuesti"
   },
   "coffee": {
     "ratingCount": "{count} hinnang | {count} hinnangut",
@@ -265,6 +267,7 @@
     "brandPlaceholder": "Vali bränd",
     "brandSearch": "Otsi brändi",
     "brandCreate": "Lisa bränd „{name}“",
+    "brandAdd": "Lisa uus bränd",
     "brandMissing": "Vali bränd.",
     "name": "Nimi",
     "nameHint": "Lisa saagi aasta või partii, kui pakk selle nimetab.",
@@ -465,6 +468,11 @@
     "anonymous": "Anonüümne",
     "signedIn": "Sisse logitud kasutaja",
     "noPage": "Leht teadmata",
+    "moved": {
+      "NEW": "Märgitud uueks.",
+      "READ": "Märgitud loetuks.",
+      "DONE": "Märgitud tehtuks."
+    },
     "empty": "Siin pole ühtegi sõnumit.",
     "updateFailed": "Muutmine ebaõnnestus. Proovi uuesti."
   },
@@ -526,6 +534,7 @@
       "manufacturerPlaceholder": "Vali tootja",
       "manufacturerSearch": "Otsi tootjat",
       "manufacturerCreate": "Lisa tootja „{name}“",
+      "manufacturerAdd": "Lisa uus tootja",
       "newManufacturer": "Uus tootja",
       "manufacturerName": "Tootja nimi",
       "manufacturerSlug": "Tootja aadress (slug)",

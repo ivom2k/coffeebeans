@@ -25,7 +25,8 @@ const findSameManufacturer = () => manufacturers.value.find(maker => maker.slug 
 const suggest = (name: string, current: string, editedByHand: boolean) =>
   suggestedSlug({ brandSlug: null, name, current, editedByHand, maxLength: maxSlugLength.machine });
 
-// Either one from the list or a new one; the picker's "add" switches to the new one.
+// Either one from the list or a new one; the picker's two ways to add switch to the new one. What
+// each holds stays while the other shows, so switching back and forth loses nothing.
 const manufacturerId: Ref<number | undefined> = shallowRef(findSameManufacturer()?.id);
 const creating: Ref<boolean> = shallowRef(manufacturerId.value === undefined && props.details.manufacturer !== '');
 const newName: Ref<string> = shallowRef(props.details.manufacturer);
@@ -38,10 +39,15 @@ const kind: Ref<MachineKind | undefined> = shallowRef(props.details.kind ?? unde
 const form = useTemplateRef('form');
 
 // The list may arrive after the form: pick the same manufacturer once it does, unless the admin
-// has already chosen.
+// has already chosen, or is at work on a new one, whose fields would go from under their hands.
+const isAtNewOne = () => creating.value && (
+  newName.value !== props.details.manufacturer
+  || newSlugByHand.value
+  || (['newName', 'newSlug'] as const).some(field => fieldOf(field) === document.activeElement)
+);
 watch(manufacturers, () => {
   const same = findSameManufacturer();
-  if (same && manufacturerId.value === undefined) {
+  if (same && manufacturerId.value === undefined && !isAtNewOne()) {
     manufacturerId.value = same.id;
     creating.value = false;
   }
@@ -59,14 +65,24 @@ const kindItems = computed(() => (['AUTOMATIC', 'PORTAFILTER'] as const).map(val
 
 // Each way of naming the manufacturer replaces the other on the form, and the control that had
 // focus with it, so focus moves to what took its place.
-const startCreating = async (typed: string) => {
-  newName.value = typed.trim().slice(0, 100);
-  newSlug.value = suggest(newName.value, '', false);
-  newSlugByHand.value = false;
-  manufacturerId.value = undefined;
+const showNew = async () => {
   creating.value = true;
   await nextTick();
   fieldOf('newName')?.focus();
+};
+
+const startCreating = (typed: string) => {
+  newName.value = typed.trim().slice(0, 100);
+  newSlug.value = suggest(newName.value, '', false);
+  newSlugByHand.value = false;
+  return showNew();
+};
+
+// The button under the picker brings back what stood in the fields before, at first the name the
+// user suggested. If the list has that one already, they start empty.
+const startAdding = () => {
+  const isListed = manufacturers.value.some(maker => maker.slug === toSlug(newName.value));
+  return isListed ? startCreating('') : showNew();
 };
 
 const pickExisting = async () => {
@@ -178,10 +194,12 @@ watch(() => props.conflict, async (value) => {
       :placeholder="$t('suggestionQueue.machine.manufacturerPlaceholder')"
       :search-placeholder="$t('suggestionQueue.machine.manufacturerSearch')"
       :create-label="name => $t('suggestionQueue.machine.manufacturerCreate', { name })"
+      :add-label="$t('suggestionQueue.machine.manufacturerAdd')"
       :error="errors.manufacturer"
       required
       size="lg"
       @create="startCreating"
+      @add="startAdding"
     />
 
     <!-- The edge is on a box around the fieldset: WebKit draws a fieldset's legend across its edge. -->

@@ -11,7 +11,11 @@ export const useAdminInboxCounts = () => {
     dedupe: 'defer',
     default: (): InboxCounts => ({ newFeedback: 0, pendingSuggestions: 0 }),
   });
-  return { counts: readonly(data) };
+  // For the page that moves messages, which knows the new count before the server is asked again.
+  const addToNew = (change: number) => {
+    data.value = { ...data.value, newFeedback: Math.max(0, data.value.newFeedback + change) };
+  };
+  return { counts: readonly(data), addToNew };
 };
 
 export const refreshAdminInboxCounts = () => refreshNuxtData(key);

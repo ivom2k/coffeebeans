@@ -7,9 +7,10 @@ const route = useRoute();
 useSeoMeta({ description: () => t('home.lead') });
 
 // Only the known parameters go to the API, which validates them; an invalid value
-// typed into the URL ends on the error page.
+// typed into the URL ends on the error page. The time limit is for a shop with a weak signal: a
+// request nothing answers would otherwise neither bring the list nor fail for minutes.
 const query = computed(() => ({ roast: route.query.roast, issues: route.query.issues }));
-const { data, error } = await useFetch('/api/ranking', { query });
+const { data, error, status, refresh } = await useFetch('/api/ranking', { query, timeout: 10_000 });
 if (error.value) {
   throw createError({ statusCode: error.value.statusCode, statusMessage: error.value.statusMessage, fatal: true });
 }
@@ -57,8 +58,8 @@ const filtered = computed(() => filters.value.roastLevels.length > 0 || filters.
 const rankingHeading = useTemplateRef('rankingHeading');
 
 // A chip only says "pressed"; the list it changes is out of sight for a screen reader, so the
-// new counts are announced once the list has arrived. Not on loading the page, which doesn't
-// change the data after this point.
+// new counts are announced once the list has arrived, or that it hasn't. Not on loading the page,
+// which doesn't change the data after this point.
 const { announce } = useOutcomeAnnouncer();
 const listOutcome = computed(() => {
   const ranked = data.value?.ranked.length ?? 0;
@@ -68,15 +69,38 @@ const listOutcome = computed(() => {
     : t(filtered.value ? 'ranking.emptyFiltered' : 'ranking.empty');
   return unrated > 0 ? `${rankedPart} ${t('ranking.unratedCount', { count: unrated })}` : rankedPart;
 });
-watch(data, () => {
-  void announce(listOutcome.value);
+// A failed request leaves no data, which is not the same as no coffees.
+//
+// What stands in the list's place goes when that changes: a coffee's link, the retry button. If
+// focus was on it, it moves to the list's heading instead of falling back to the top of the page.
+watch(data, async (list) => {
+  const focused = document.activeElement;
+  if (list) {
+    void announce(listOutcome.value);
+  }
+  await nextTick();
+  if (focused && !focused.isConnected) {
+    rankingHeading.value?.focus();
+  }
+});
+watch(error, (failure) => {
+  if (failure) {
+    void announce(t('ranking.loadFailed'));
+  }
 });
 
-// The button goes away with the empty list, so focus moves to the list's heading instead
-// of falling back to the top of the page.
+// Focus moves to the list's heading at once: the button may stay a moment, until the list comes.
 const clearFilters = () => {
   filters.value = { roastLevels: [], fewIssuesOnly: false };
   rankingHeading.value?.focus();
+};
+
+// Asks again after a failed request, one request at a time.
+const retrying = computed(() => status.value === 'pending');
+const retry = () => {
+  if (!retrying.value) {
+    void refresh();
+  }
 };
 </script>
 
@@ -125,6 +149,29 @@ const clearFilters = () => {
           />
         </li>
       </ol>
+      <div
+        v-else-if="!data"
+        class="flex flex-col items-start gap-3"
+      >
+        <!-- No data: the last request failed (one that fails on loading the page ends on the error
+             page instead). It stays until a list arrives, also while the next one is on its way.
+             No alert role: the watcher above says it, again after each failure. -->
+        <p class="text-error">
+          {{ $t('ranking.loadFailed') }}
+        </p>
+        <!-- Not really disabled while it waits, which would drop focus (SiteSubmitButton). -->
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="xl"
+          class="min-h-11"
+          :label="$t('ranking.retry')"
+          :leading-icon="retrying ? 'i-lucide-loader-circle' : undefined"
+          :aria-disabled="retrying || undefined"
+          :ui="{ leadingIcon: 'animate-spin' }"
+          @click="retry"
+        />
+      </div>
       <div
         v-else
         class="flex flex-col items-start gap-3"
