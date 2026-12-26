@@ -24,8 +24,10 @@ export default withNuxt(
       'no-restricted-imports': ['error', { paths: [sharpOnlyInDecoder], patterns: [maintenanceOnlyInTasks] }],
       // CLAUDE.md § Access: the client's address is read in one place, which knows when the
       // forwarded header can be trusted. Read anywhere else, the visitor picks their own address.
+      // getRequestURL() gives the path as sent, where `%73` still hides an `s` that the router sees.
       'no-restricted-syntax': ['error',
         { selector: 'CallExpression[callee.name=\'getRequestIP\']', message: 'Use clientSubject() from server/utils/client.ts.' },
+        { selector: 'CallExpression[callee.name=\'getRequestURL\']', message: 'Use routedPath(event.path) from server/features/security/requestPath.ts.' },
         { selector: 'Literal[value=/^x-forwarded-for$/i]', message: 'Use clientSubject() from server/utils/client.ts.' },
       ],
     },

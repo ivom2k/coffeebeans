@@ -1,4 +1,5 @@
 import type { Bucket } from './rateLimiter.ts';
+import { routedPath } from './requestPath.ts';
 
 // Which requests are counted, and against what. One table rather than a call in each handler,
 // so a new endpoint is limited without anyone remembering to: a write that isn't listed here
@@ -51,14 +52,14 @@ const rules: readonly { methods: readonly string[]; pattern: RegExp; rule: Limit
   { methods: ['DELETE'], pattern: /^\/api\/_auth\/session$/, rule: 'none' },
 ];
 
-const readMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
-const normalise = (path: string) => path.toLowerCase().replace(/\/+$/, '');
+const readMethods = new Set(['GET', 'OPTIONS']);
 
 // Undefined for a read nobody listed: pages and cached endpoints are served from the route
 // cache and are not counted.
 export const limitRuleFor = (method: string, path: string): LimitRule | undefined => {
-  const verb = method.toUpperCase();
-  const listed = rules.find(rule => rule.methods.includes(verb) && rule.pattern.test(normalise(path)))?.rule;
+  // HEAD does the work of a GET, down to the query, and only leaves out the body.
+  const verb = method.toUpperCase() === 'HEAD' ? 'GET' : method.toUpperCase();
+  const listed = rules.find(rule => rule.methods.includes(verb) && rule.pattern.test(routedPath(path)))?.rule;
   if (listed !== undefined) {
     return listed;
   }

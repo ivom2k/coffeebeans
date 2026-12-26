@@ -46,7 +46,10 @@ import { gifImage, hugeClaimedPng, plainPhoto, sidewaysPhotoWithLocation, svgIma
 // The absent routes block shows that routes a module serves only in development, such as the ones
 // that run Nitro's tasks, are not in the build.
 //
-// The disguised paths block shows that an admin page can't be reached past its route rules.
+// The refusals block shows that an answer that refuses someone is never stored.
+//
+// The disguised paths block shows that an admin page can't be reached past its route rules, and
+// that an address with an empty segment or an encoded slash is a real 404.
 
 const noteCanary = `private-note-canary-${randomUUID()}`;
 const nicknameCanary = `nick-${randomUUID().slice(0, 8)}`;
@@ -160,10 +163,16 @@ const absentRoutes = [
   { method: 'POST', path: '/_nitro/tasks/cleanup' },
 ];
 
-// Spellings of /admin/kohvid that Nuxt 4.6.1 took for that page while Nitro matched its route rules
-// against the path as sent, so the page came without `ssr: false`, `noindex` and `no-store`
-// (GHSA-r99w-jh2x-3mg9, GHSA-9v7c-q64q-vv33).
-const disguisedAdminPaths = ['//x/admin/kohvid', '/%2e/admin/kohvid'];
+// Addresses that aren't any page's. Nuxt 4.6.1 took the first two for /admin/kohvid while Nitro
+// matched its route rules against the path as sent, so the page came without `ssr: false`,
+// `noindex` and `no-store` (GHSA-r99w-jh2x-3mg9, GHSA-9v7c-q64q-vv33). Nuxt 4.7.1 answers the rest
+// with a 200, for a page that then says it doesn't exist; server/middleware/0.guard.ts refuses them.
+const disguisedPaths = [
+  '//x/admin/kohvid', '/%2e/admin/kohvid', '//admin/kohvid', '/%2Fadmin/kohvid', '/admin%2Fkohvid', '/admin//kohvid', '//',
+];
+
+// Other spellings of the search and its page, which h3 decodes before it routes them.
+const respelledSearches = ['/api/%73earch?q=kanaari', '/api/search%3Fq=kanaari', '/api/search/?q=kanaari', '/%6Ftsing?q=kanaari', '/OTSING?q=kanaari'];
 
 // The three ways a browser says a request came from somewhere else (decisions log §7).
 const foreignOrigins: { from: string; headers: Record<string, string> }[] = [
@@ -496,6 +505,31 @@ describe('routes', async () => {
       // Assert
       expect(cookies).toEqual([[], []]);
     });
+
+    // The library's own handler behind this route starts a session, and with it a cookie, for
+    // whoever asks. server/middleware/1.session.ts answers first, however the path is spelled.
+    it.each(['/api/_auth/session', '/api/_auth/session/', '/api/_auth/sessio%6E'])(
+      'Should_SetNoCookie_When_AVisitorChecksTheSessionAt %s',
+      async (path) => {
+        // Act
+        const response = await request(path);
+
+        // Assert
+        expect(response).toEqual({ status: 200, body: '{}', setCookie: [] });
+      },
+    );
+
+    // h3 decodes the path, so the handler gets a real NUL, which Postgres refuses with an error.
+    it.each(['/kohv/%00', '/kohv/%00/hinda', '/brand/%00', '/api/coffees/%00', '/api/brands/%00', '/api/me/ratings/%00'])(
+      'Should_Answer404_When_TheSlugCantBeOneAt %s',
+      async (path) => {
+        // Act
+        const response = await request(path, fixture.authorCookie);
+
+        // Assert
+        expect(response.status).toBe(404);
+      },
+    );
 
     it('Should_ShowTheBrandWithoutItsDraft_When_ADraftSharesTheBrand', () => {
       // Act
@@ -1045,7 +1079,8 @@ describe('routes', async () => {
     });
 
     it.each([
-      ['an id that climbs out of the folder', photoRoute('1%2F..%2F..'), 400],
+      ['an id that climbs out of the folder', photoRoute('1%2F..%2F..'), 404],
+      ['an id that is no number', photoRoute('1.webp'), 400],
       ['a suggestion whose file is gone', 'waiting', 404],
       ['a suggestion that doesn\'t exist', photoRoute(2_000_000_000), 404],
       ['the private folder through the public media path', `/media/suggestion/${photoCanaryName}.webp`, 404],
@@ -1309,6 +1344,18 @@ describe('routes', async () => {
     });
   });
 
+  // Nitro puts a cache header of its own on an error; the route rule's must win (nuxt.config.ts).
+  describe('refusals', () => {
+    it.each(['/api/me/suggestions', '/api/admin/feedback'])('Should_ForbidStoringTheAnswer_When_RefusingAVisitorAt %s', async (path) => {
+      // Act
+      const response = await fetch(path);
+
+      // Assert
+      expect(response.status).toBe(401);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+    });
+  });
+
   describe('absent routes', () => {
     it.each(absentRoutes)('Should_Answer404_When_Requesting $method $path', async ({ method, path }) => {
       // Act: from this site, as the dev route takes a task's payload, so the request guard lets a
@@ -1325,7 +1372,7 @@ describe('routes', async () => {
   });
 
   describe('disguised paths', () => {
-    it.each(disguisedAdminPaths)('Should_Answer404_When_Requesting %s', async (path) => {
+    it.each(disguisedPaths)('Should_Answer404_When_Requesting %s', async (path) => {
       // Act
       const status = await statusOfRawPath(path);
 
@@ -1404,6 +1451,22 @@ describe('routes', async () => {
 
       // Assert: the page answers 200 even when its search failed, so the result is the proof.
       expect(pages.filter(page => page.status !== 200 || !page.found)).toEqual([]);
+    }, 60_000);
+
+    it('Should_CountEverySpellingAsOne_When_TheSearchIsAskedForAnotherWay', async () => {
+      // Arrange: the address has used up its searches.
+      const ask = (path: string, method = 'GET') => fetch(path, { method, headers: { 'x-forwarded-for': '203.0.113.61' } });
+      for (let request = 0; request < buckets.search.limit; request++) {
+        await ask(searchPath);
+      }
+
+      // Act: HEAD renders the page, and so runs the query, like GET.
+      const respelled = await Promise.all(respelledSearches.map(async path => [path, (await ask(path)).status]));
+      const head = await ask('/otsing?q=kanaari', 'HEAD');
+
+      // Assert
+      expect(respelled).toEqual(respelledSearches.map(path => [path, 429]));
+      expect(head.status).toBe(429);
     }, 60_000);
 
     it('Should_CountTheSearchPageToo_When_OneAddressKeepsReloadingIt', async () => {

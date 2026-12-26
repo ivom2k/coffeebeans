@@ -1,4 +1,5 @@
 import { limitRuleFor } from '../features/security/rateLimits.ts';
+import { routedPath } from '../features/security/requestPath.ts';
 
 // Counts the requests listed in rateLimits.ts and refuses the ones over their limit. Runs after
 // 1.session.ts, so a signed-in user's writes are counted per account wherever they come from.
@@ -11,7 +12,7 @@ export default defineEventHandler((event) => {
   if (isInternalRequest(event)) {
     return;
   }
-  const rule = limitRuleFor(event.method, getRequestURL(event).pathname);
+  const rule = limitRuleFor(event.method, routedPath(event.path));
   if (rule === undefined || rule === 'none') {
     return;
   }

@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3';
 import { findActiveUser } from '../features/auth/findActiveUser.ts';
+import { routedPath } from '../features/security/requestPath.ts';
 
 // clearUserSession() alone leaves the cookie in the browser with an empty value; deleting it
 // leaves no cookie at all. A browser matches the cookie to delete by name and path, and the
@@ -17,7 +18,7 @@ const endSession = async (event: H3Event) => {
 // every page load, DELETE is sign-out. Its handlers would start an empty session, and set a
 // cookie, for a visitor who never signed in, or leave an emptied cookie behind on sign-out.
 export default defineEventHandler(async (event) => {
-  const onSessionRoute = getRequestURL(event).pathname === '/api/_auth/session';
+  const onSessionRoute = routedPath(event.path) === '/api/_auth/session';
   if (onSessionRoute && event.method === 'DELETE') {
     await endSession(event);
     return { loggedOut: true };

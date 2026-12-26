@@ -7,6 +7,7 @@
 // gets the default, so a new endpoint is capped without anyone remembering to.
 
 import { maxSuggestionPhotoBytes } from '../../../shared/utils/suggestion.ts';
+import { routedPath } from './requestPath.ts';
 
 // `image`: the raw bytes of one file. `multipart`: a form with fields and a file, as a browser
 // sends FormData.
@@ -31,12 +32,8 @@ const uploadRoutes: readonly { method: string; pattern: RegExp; limit: BodyLimit
   { method: 'POST', pattern: /^\/api\/me\/suggestions$/, limit: suggestionUploadLimit },
 ];
 
-// Lower case and without a trailing slash, so a variant spelling of an upload route can only
-// fall back to the smaller default, never the other way round.
-const normalise = (path: string) => path.toLowerCase().replace(/\/+$/, '');
-
 export const bodyLimitFor = (method: string, path: string): BodyLimit =>
-  uploadRoutes.find(route => route.method === method.toUpperCase() && route.pattern.test(normalise(path)))?.limit
+  uploadRoutes.find(route => route.method === method.toUpperCase() && route.pattern.test(routedPath(path)))?.limit
   ?? defaultBodyLimit;
 
 export type BodyHeaders = {

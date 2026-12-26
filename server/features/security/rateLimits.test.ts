@@ -5,6 +5,7 @@ describe('limitRuleFor', () => {
   it.each([
     ['search', 'GET', '/api/search', buckets.search, 'ip'],
     ['the search page', 'GET', '/otsing', buckets.search, 'ip'],
+    ['the search page without its body', 'HEAD', '/otsing', buckets.search, 'ip'],
     ['the search page in another locale', 'GET', '/ru/otsing', buckets.search, 'ip'],
     ['the sign-in start and callback', 'GET', '/api/auth/google', buckets.signIn, 'ip'],
     ['a rating save', 'PUT', '/api/me/ratings/vallozzi-crema', buckets.ratingSave, 'user'],
