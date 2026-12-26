@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { globSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
+import { get } from 'node:http';
 import { join } from 'node:path';
-import { fetch } from '@nuxt/test-utils/e2e';
+import { fetch, url } from '@nuxt/test-utils/e2e';
 import { eq, inArray } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,6 +45,8 @@ import { gifImage, hugeClaimedPng, plainPhoto, sidewaysPhotoWithLocation, svgIma
 //
 // The absent routes block shows that routes a module serves only in development, such as the ones
 // that run Nitro's tasks, are not in the build.
+//
+// The disguised paths block shows that an admin page can't be reached past its route rules.
 
 const noteCanary = `private-note-canary-${randomUUID()}`;
 const nicknameCanary = `nick-${randomUUID().slice(0, 8)}`;
@@ -157,6 +160,11 @@ const absentRoutes = [
   { method: 'POST', path: '/_nitro/tasks/cleanup' },
 ];
 
+// Spellings of /admin/kohvid that Nuxt 4.6.1 took for that page while Nitro matched its route rules
+// against the path as sent, so the page came without `ssr: false`, `noindex` and `no-store`
+// (GHSA-r99w-jh2x-3mg9, GHSA-9v7c-q64q-vv33).
+const disguisedAdminPaths = ['//x/admin/kohvid', '/%2e/admin/kohvid'];
+
 // The three ways a browser says a request came from somewhere else (decisions log §7).
 const foreignOrigins: { from: string; headers: Record<string, string> }[] = [
   { from: 'another site', headers: { 'sec-fetch-site': 'cross-site' } },
@@ -172,6 +180,16 @@ const request = async (path: string, cookie?: string): Promise<RouteResponse> =>
   const response = await fetch(path, { headers: cookie ? { cookie } : {} });
   return { status: response.status, body: await response.text(), setCookie: response.headers.getSetCookie() };
 };
+
+// A request whose path arrives as written. fetch() resolves dot segments first, `%2e` included, so
+// it would ask for the plain /admin/kohvid instead.
+const statusOfRawPath = (path: string) => new Promise<number | undefined>((resolve, reject) => {
+  const { hostname, port } = new URL(url('/'));
+  get({ hostname, port, path, headers: { accept: 'text/html' } }, (response) => {
+    response.resume();
+    resolve(response.statusCode);
+  }).on('error', reject);
+});
 
 // The test server trusts X-Forwarded-For as production does behind Caddy, so a test that
 // counts requests gets an address of its own and doesn't use up another test's limit.
@@ -1303,6 +1321,36 @@ describe('routes', async () => {
 
       // Assert
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe('disguised paths', () => {
+    it.each(disguisedAdminPaths)('Should_Answer404_When_Requesting %s', async (path) => {
+      // Act
+      const status = await statusOfRawPath(path);
+
+      // Assert
+      expect(status).toBe(404);
+    });
+
+    // Without it, a helper that never reached the server's pages would pass the test above.
+    it('Should_Answer200_When_RequestingTheAdminPageAsItIsSpelled', async () => {
+      // Act
+      const status = await statusOfRawPath('/admin/kohvid');
+
+      // Assert
+      expect(status).toBe(200);
+    });
+
+    // Vue Router ignores case, so this is the admin page too, and its rules must come with it
+    // (GHSA-vjh5-4x84-xrqp). Its `noindex` still doesn't: @nuxtjs/robots 6 matches by case.
+    it('Should_SendTheUncachedShell_When_TheAdminAddressIsInCapitals', async () => {
+      // Act
+      const response = await fetch('/ADMIN/kohvid', { headers: { accept: 'text/html' } });
+
+      // Assert: the empty shell, as /admin/kohvid gets.
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(await response.text()).not.toContain('<main');
     });
   });
 

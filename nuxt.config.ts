@@ -45,6 +45,9 @@ export default defineNuxtConfig({
     // password, so rotating one never breaks the other. Unset, feedback answers 503.
     ipHmacKey: '',
     session: {
+      // Set at runtime through NUXT_SESSION_PASSWORD. Empty is the library's default too; it is
+      // written out only because the type requires it.
+      password: '',
       // 30 days from sign-in, not extended by use. h3 also checks the age stored inside the
       // sealed cookie, so a copied cookie stops working then too.
       maxAge: 60 * 60 * 24 * 30,
