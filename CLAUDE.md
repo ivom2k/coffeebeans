@@ -97,7 +97,7 @@ Solo project: commits go straight to `main`, with no feature branches or pull re
 ### Ratings and catalogue
 
 - The ranked list sorts by `shrunk_mean` and lists unrated coffees separately. Coffee pages and their structured data show `raw_mean` with its count, e.g. "4,3 (2 hinnangut)".
-- Perception sliders are optional, NULL meaning not answered: a five-segment single-select toggle group with nothing selected and a visible clear control. Never `<input type="range">`, which always submits a value.
+- Perception sliders are optional, NULL meaning not answered: a five-segment radio group (`RatingSegmentControl`) with nothing selected and a visible clear control (`RatingClearButton`). Never `<input type="range">`, which always submits a value.
 - The rating API takes `machineIssues: IssueCode[] | null` (null = skipped, `[]` = no issues). The server writes `had_machine_issues` and the `rating_machine_issue` rows in one transaction.
 - GTINs are stored as 14 digits, left-padded with zeros, with the check digit verified in the app. An all-digit search query is a GTIN lookup.
 
@@ -117,7 +117,7 @@ Solo project: commits go straight to `main`, with no feature branches or pull re
 - Never use `v-html` on user-supplied text (feedback, suggestions, notes).
 - Colours, the font and radii are theme tokens in `app/assets/css/main.css` and `app/app.config.ts`. Components use Nuxt UI's semantic classes (`text-muted`, `bg-default`, `border-default`, `text-primary`), never hex values. Light mode only for the MVP (`ui.colorMode: false`).
 - Validate every request body, query and route parameter at the API boundary with a schema. `suggestion.details` is a discriminated union on `suggestion_type`.
-- Accessible widgets (dropdowns, dialogs, the segment control) come from Nuxt UI. Where it has no matching component (it has no toggle group, which the sliders need), use the Reka UI primitive it is built on. Never hand-roll them.
+- Accessible widgets (dropdowns, dialogs, the segment control) come from Nuxt UI. Where it has no matching component (it has no toggle group, which the ranking filter needs, and its radio group can't be cleared by a second tap, which the segment control needs), use the Reka UI primitive it is built on. Never hand-roll them.
 - Before building or changing a form, filter, search input or other control, look it up in Modern Web Guidance (`/modern-web-guidance`); `forms`, `accessibility` and `natural-interactions` are its base guides. Its examples are plain HTML: carry over the attributes and behaviour, while the widget itself still comes from Nuxt UI or Reka as above.
 - Use Nuxt UI v4 component names: `UFormField`, `UDropdownMenu` and `USwitch`, not the v2 names `UFormGroup`, `UDropdown` and `UToggle`.
 - Existing comments may be edited

@@ -180,12 +180,21 @@ const surfaceLabelId = useId();
     </div>
 
     <div class="flex flex-col gap-2.5">
-      <p
-        :id="surfaceLabelId"
-        class="text-[17px] font-bold text-highlighted"
-      >
-        {{ $t('rating.beanSurface') }}
-      </p>
+      <div class="flex items-center justify-between gap-3">
+        <p
+          :id="surfaceLabelId"
+          class="text-[17px] font-bold text-highlighted"
+        >
+          {{ $t('rating.beanSurface') }}
+        </p>
+        <!-- The negative margin keeps the row as low as its text, so nothing moves when it shows. -->
+        <RatingClearButton
+          v-model="beanSurface"
+          :label="$t('rating.beanSurface')"
+          :labelled-by="surfaceLabelId"
+          class="-my-2.5"
+        />
+      </div>
       <RatingSegmentControl
         v-model="beanSurface"
         :options="surfaceOptions"

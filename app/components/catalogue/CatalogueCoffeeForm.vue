@@ -51,7 +51,7 @@ type Field = CoffeeFormField | 'status';
 const selectorOf = (field: Field): string => {
   switch (field) {
     case 'status':
-      return '[data-field="status"] [data-state="on"]';
+      return '[data-field="status"] [aria-checked="true"]';
     case 'brand':
       return '[data-field="brand"] button';
     case 'speciesTotal':
@@ -228,10 +228,19 @@ const roastHintId = useId();
         />
       </UFormField>
       <div class="flex flex-col gap-1.5">
-        <span
-          :id="roastLabelId"
-          class="text-sm font-medium text-default"
-        >{{ $t('catalogue.roastLevel') }}</span>
+        <div class="flex items-center justify-between gap-3">
+          <span
+            :id="roastLabelId"
+            class="text-sm font-medium text-default"
+          >{{ $t('catalogue.roastLevel') }}</span>
+          <!-- The negative margin keeps the row as low as its text, so nothing moves when it shows. -->
+          <RatingClearButton
+            v-model="roastLevel"
+            :label="$t('catalogue.roastLevel')"
+            :labelled-by="roastLabelId"
+            class="-my-3"
+          />
+        </div>
         <RatingSegmentControl
           v-model="roastLevel"
           :options="roastOptions"

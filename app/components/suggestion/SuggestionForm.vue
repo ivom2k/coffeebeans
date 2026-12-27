@@ -263,10 +263,19 @@ const send = async () => {
         />
       </UFormField>
       <div class="flex flex-col gap-2">
-        <span
-          id="suggestion-kind-label"
-          class="font-semibold text-highlighted"
-        >{{ $t('suggestion.kind') }} <span class="font-normal text-muted">({{ $t('common.optional') }})</span></span>
+        <div class="flex items-center justify-between gap-3">
+          <span
+            id="suggestion-kind-label"
+            class="font-semibold text-highlighted"
+          >{{ $t('suggestion.kind') }} <span class="font-normal text-muted">({{ $t('common.optional') }})</span></span>
+          <!-- The negative margin keeps the row as low as its text, so nothing moves when it shows. -->
+          <RatingClearButton
+            v-model="kind"
+            :label="$t('suggestion.kind')"
+            labelled-by="suggestion-kind-label"
+            class="-my-2.5"
+          />
+        </div>
         <RatingSegmentControl
           v-model="kind"
           :options="kindOptions"

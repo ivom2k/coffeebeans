@@ -86,10 +86,19 @@ const badgeColor: Readonly<Record<CoffeeStatus, 'neutral' | 'success' | 'warning
             />
           </UFormField>
           <div class="flex flex-col gap-1.5">
-            <span
-              :id="statusLabelId"
-              class="text-sm font-medium text-default"
-            >{{ $t('catalogue.statusFilter') }}</span>
+            <div class="flex items-center gap-3">
+              <span
+                :id="statusLabelId"
+                class="text-sm font-medium text-default"
+              >{{ $t('catalogue.statusFilter') }}</span>
+              <!-- The negative margin keeps the row as low as its text, so nothing moves when it shows. -->
+              <RatingClearButton
+                v-model="statusFilter"
+                :label="$t('catalogue.statusFilter')"
+                :labelled-by="statusLabelId"
+                class="-my-3"
+              />
+            </div>
             <RatingSegmentControl
               v-model="statusFilter"
               :options="statusOptions"

@@ -14,9 +14,9 @@
 export const toggleClasses = [
   'cursor-pointer bg-default font-medium text-default ring ring-accented ring-inset transition-colors',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-  'data-[state=on]:bg-primary data-[state=on]:text-inverted data-[state=on]:ring-0',
+  'chosen:bg-primary chosen:text-inverted chosen:ring-0',
   'not-forced-colors:hover:bg-elevated not-forced-colors:active:bg-accented',
-  'not-forced-colors:data-[state=on]:hover:bg-primary-800 not-forced-colors:data-[state=on]:active:bg-primary-900',
+  'not-forced-colors:chosen:hover:bg-primary-800 not-forced-colors:chosen:active:bg-primary-900',
   'forced-colors:focus-visible:outline-[CanvasText]',
-  'forced-colors:data-[state=on]:bg-[Highlight] forced-colors:data-[state=on]:text-[HighlightText] forced-colors:data-[state=on]:forced-color-adjust-none',
+  'forced-colors:chosen:bg-[Highlight] forced-colors:chosen:text-[HighlightText] forced-colors:chosen:forced-color-adjust-none',
 ];

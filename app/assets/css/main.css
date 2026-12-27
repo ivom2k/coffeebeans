@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
 
+/* A toggle chip or segment that is on: Reka marks a toggle "on" and a radio button "checked". */
+@custom-variant chosen (&:is([data-state='on'], [data-state='checked']));
+
 /* Brand tokens from the Rukkilill UI canvas. Components use Nuxt UI's semantic
    classes (text-muted, bg-default, text-primary), never these values directly. */
 @theme static {

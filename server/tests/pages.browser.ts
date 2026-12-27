@@ -141,7 +141,7 @@ describe('pages in a browser', async () => {
       const { page } = await open(fixture.coffeePath, { userId: fixture.userId });
 
       await page.getByRole('link', { name: 'Hinda' }).first().click();
-      await page.getByRole('group', { name: 'Sinu hinne' }).getByText('4', { exact: true }).click();
+      await page.getByRole('radiogroup', { name: 'Sinu hinne' }).getByRole('radio', { name: '4' }).click();
       await page.getByRole('textbox', { name: 'Privaatne märkus' }).fill(note);
       await page.getByRole('button', { name: 'Salvesta hinnang' }).click();
 
